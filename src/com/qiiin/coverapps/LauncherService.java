@@ -65,6 +65,17 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams navLp;
     private boolean launcherAdded = false;
     private boolean navAdded = false;
+    private FrameLayout navEdge;
+    private WindowManager.LayoutParams navEdgeLp;
+    private boolean navEdgeAdded = false;
+    private boolean appMode = false;
+
+    private final Runnable hideNavRunnable = new Runnable() {
+        @Override
+        public void run() {
+            hideNavButtons();
+        }
+    };
 
     private LinearLayout statusBar;
     private WindowManager.LayoutParams statusLp;
@@ -171,6 +182,16 @@ public class LauncherService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+
+        navEdgeLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                dp(16),
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        navEdgeLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
 
         statusLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -349,8 +370,35 @@ public class LauncherService extends AccessibilityService {
                 FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
+    private class SwipeDownNavLayout extends LinearLayout {
+        private float downY;
+        private float downX;
+
+        SwipeDownNavLayout(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY = ev.getY();
+                    downX = ev.getX();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (ev.getY() - downY > dp(12)
+                            && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
+                        hideNavButtons();
+                        return true;
+                    }
+                    break;
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
     private void buildNav() {
-        nav = new LinearLayout(coverCtx);
+        nav = new SwipeDownNavLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
         nav.setBackgroundColor(0x990D1117);
@@ -362,15 +410,100 @@ public class LauncherService extends AccessibilityService {
 
         TextView recent = makeButton("|||");
         recent.setContentDescription("Recent");
-        recent.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_APP_SWITCH", false));
+        recent.setOnClickListener(v -> {
+            resetNavTimer();
+            runRoot("am start --display " + displayId
+                    + " -n com.sec.android.app.launcher/com.android.quickstep.RecentsActivity", false);
+        });
 
         TextView back = makeButton("\u2039");
         back.setContentDescription("Back");
-        back.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_BACK", false));
+        back.setOnClickListener(v -> {
+            resetNavTimer();
+            runRoot("input -d 1 keyevent KEYCODE_BACK", false);
+        });
 
         nav.addView(recent);
         nav.addView(home);
         nav.addView(back);
+
+        navEdge = new FrameLayout(coverCtx);
+        View handle = new View(coverCtx);
+        GradientDrawable hbg = new GradientDrawable();
+        hbg.setCornerRadius(dp(2));
+        hbg.setColor(0x66FFFFFF);
+        handle.setBackground(hbg);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(dp(44), dp(3));
+        hlp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        hlp.bottomMargin = dp(3);
+        navEdge.addView(handle, hlp);
+        navEdge.setOnTouchListener(new View.OnTouchListener() {
+            float y0;
+            boolean moved;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        y0 = ev.getY();
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (y0 - ev.getY() > dp(8)) {
+                            moved = true;
+                            showNavButtons();
+                            return true;
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) showNavButtons();
+                        return true;
+                }
+                return true;
+            }
+        });
+    }
+
+    private void resetNavTimer() {
+        handler.removeCallbacks(hideNavRunnable);
+        if (appMode && navAdded) handler.postDelayed(hideNavRunnable, 5000);
+    }
+
+    private void showNavButtons() {
+        if (!appMode || nav == null) return;
+        hideNavEdge();
+        if (!navAdded) {
+            try {
+                wm.addView(nav, navLp);
+                navAdded = true;
+            } catch (Exception e) {
+                Log.e(TAG, "add nav failed", e);
+            }
+        }
+        resetNavTimer();
+    }
+
+    private void hideNavButtons() {
+        handler.removeCallbacks(hideNavRunnable);
+        if (navAdded) {
+            try { wm.removeView(nav); } catch (Exception ignored) { }
+            navAdded = false;
+        }
+        if (appMode && navEdge != null && !navEdgeAdded && wm != null) {
+            try {
+                wm.addView(navEdge, navEdgeLp);
+                navEdgeAdded = true;
+            } catch (Exception e) {
+                Log.e(TAG, "add navEdge failed", e);
+            }
+        }
+    }
+
+    private void hideNavEdge() {
+        if (navEdgeAdded) {
+            try { wm.removeView(navEdge); } catch (Exception ignored) { }
+            navEdgeAdded = false;
+        }
     }
 
     private TextView makeButton(String text) {
@@ -844,7 +977,10 @@ public class LauncherService extends AccessibilityService {
 
     private void showLauncher() {
         if (launcher == null) return;
+        appMode = false;
+        handler.removeCallbacks(hideNavRunnable);
         hidePanel();
+        hideNavEdge();
         if (navAdded) {
             try { wm.removeView(nav); } catch (Exception ignored) { }
             navAdded = false;
@@ -865,18 +1001,12 @@ public class LauncherService extends AccessibilityService {
 
     private void hideLauncher() {
         hidePanel();
+        appMode = true;
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
             launcherAdded = false;
         }
-        if (nav != null && !navAdded) {
-            try {
-                wm.addView(nav, navLp);
-                navAdded = true;
-            } catch (Exception e) {
-                Log.e(TAG, "add nav failed", e);
-            }
-        }
+        showNavButtons();
         raiseStatus();
     }
 
@@ -950,6 +1080,9 @@ public class LauncherService extends AccessibilityService {
             }
             if (navAdded) {
                 try { wm.removeView(nav); } catch (Exception ignored) { }
+            }
+            if (navEdgeAdded) {
+                try { wm.removeView(navEdge); } catch (Exception ignored) { }
             }
         }
         super.onDestroy();
