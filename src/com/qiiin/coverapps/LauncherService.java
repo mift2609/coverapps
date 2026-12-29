@@ -74,8 +74,13 @@ public class LauncherService extends Service {
     public void onCreate() {
         super.onCreate();
         startForeground(1, buildNotification());
-        displayId = getIntent() == null ? COVER_DISPLAY_ID
-                : getIntent().getIntExtra("display_id", COVER_DISPLAY_ID);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (launcher != null) return START_NOT_STICKY;
+        displayId = intent == null ? COVER_DISPLAY_ID
+                : intent.getIntExtra("display_id", COVER_DISPLAY_ID);
 
         DisplayManager dm = getSystemService(DisplayManager.class);
         Display cover = dm.getDisplay(displayId);
@@ -90,7 +95,7 @@ public class LauncherService extends Service {
         if (cover == null) {
             Log.e(TAG, "no cover display");
             stopSelf();
-            return;
+            return START_NOT_STICKY;
         }
         coverCtx = createDisplayContext(cover);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
@@ -99,7 +104,7 @@ public class LauncherService extends Service {
         if (!Settings.canDrawOverlays(this)) {
             Log.e(TAG, "SYSTEM_ALERT_WINDOW not granted");
             stopSelf();
-            return;
+            return START_NOT_STICKY;
         }
 
         buildLauncher();
@@ -128,6 +133,7 @@ public class LauncherService extends Service {
         navLp.y = dp(4);
 
         showLauncher();
+        return START_NOT_STICKY;
     }
 
     private Notification buildNotification() {
