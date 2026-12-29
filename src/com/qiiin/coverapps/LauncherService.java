@@ -199,8 +199,7 @@ public class LauncherService extends Service {
 
         grid = new LinearLayout(coverCtx);
         grid.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(4);
-        grid.setPadding(pad, pad, pad, pad);
+        grid.setPadding(dp(4), dp(26), dp(4), dp(8));
         sv.addView(grid, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
