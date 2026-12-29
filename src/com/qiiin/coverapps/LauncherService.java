@@ -45,6 +45,7 @@ public class LauncherService extends Service {
     private static final int COLS = 5;
     private static final int COVER_DISPLAY_ID = 1;
 
+    private int displayId = COVER_DISPLAY_ID;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Context coverCtx;
     private WindowManager wm;
@@ -73,9 +74,11 @@ public class LauncherService extends Service {
     public void onCreate() {
         super.onCreate();
         startForeground(1, buildNotification());
+        displayId = getIntent() == null ? COVER_DISPLAY_ID
+                : getIntent().getIntExtra("display_id", COVER_DISPLAY_ID);
 
         DisplayManager dm = getSystemService(DisplayManager.class);
-        Display cover = dm.getDisplay(COVER_DISPLAY_ID);
+        Display cover = dm.getDisplay(displayId);
         if (cover == null) {
             for (Display d : dm.getDisplays()) {
                 if (d.getDisplayId() != Display.DEFAULT_DISPLAY) {
@@ -314,7 +317,7 @@ public class LauncherService extends Service {
     private void launchApp(final ActivityInfo ai) {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
-        runRoot("am start --display " + COVER_DISPLAY_ID
+        runRoot("am start --display " + displayId
                 + " --user 0 -n " + component, true);
     }
 
