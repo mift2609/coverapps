@@ -1,9 +1,10 @@
 package com.qiiin.coverapps;
 
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -25,6 +26,7 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -39,7 +41,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-public class LauncherService extends Service {
+public class LauncherService extends AccessibilityService {
     private static final String TAG = "CoverApps";
     private static final String CHANNEL = "coverapps";
     private static final int COLS = 4;
@@ -59,6 +61,7 @@ public class LauncherService extends Service {
     private boolean navAdded = false;
     private int lastDisplayState = Display.STATE_UNKNOWN;
     private DisplayManager dm;
+    private DisplayManager.DisplayListener displayListener;
     private final List<Entry> entries = new ArrayList<>();
 
     private static class Entry {
@@ -68,21 +71,15 @@ public class LauncherService extends Service {
     }
 
     @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    public void onAccessibilityEvent(AccessibilityEvent event) { }
 
     @Override
-    public void onCreate() {
-        super.onCreate();
-        startForeground(1, buildNotification());
-    }
+    public void onInterrupt() { }
 
     @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (launcher != null) return START_STICKY;
-        displayId = intent == null ? COVER_DISPLAY_ID
-                : intent.getIntExtra("display_id", COVER_DISPLAY_ID);
+    public void onServiceConnected() {
+        if (launcher != null) return;
+        displayId = COVER_DISPLAY_ID;
 
         dm = getSystemService(DisplayManager.class);
         Display cover = dm.getDisplay(displayId);
@@ -96,18 +93,15 @@ public class LauncherService extends Service {
         }
         if (cover == null) {
             Log.e(TAG, "no cover display");
-            stopSelf();
-            return START_NOT_STICKY;
+            return;
         }
-        coverCtx = createDisplayContext(cover);
+        coverCtx = createWindowContext(cover,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
 
-        if (!Settings.canDrawOverlays(this)) {
-            Log.e(TAG, "SYSTEM_ALERT_WINDOW not granted");
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(1, buildNotification());
 
         buildLauncher();
         buildNav();
@@ -115,7 +109,7 @@ public class LauncherService extends Service {
         launcherLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -132,7 +126,7 @@ public class LauncherService extends Service {
         navLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -143,7 +137,7 @@ public class LauncherService extends Service {
 
         Display initial = dm.getDisplay(displayId);
         lastDisplayState = initial == null ? Display.STATE_UNKNOWN : initial.getState();
-        dm.registerDisplayListener(new DisplayManager.DisplayListener() {
+        displayListener = new DisplayManager.DisplayListener() {
             @Override
             public void onDisplayAdded(int id) { }
 
@@ -162,13 +156,13 @@ public class LauncherService extends Service {
                 }
                 lastDisplayState = state;
             }
-        }, handler);
+        };
+        dm.registerDisplayListener(displayListener, handler);
 
         if (lastDisplayState == Display.STATE_ON) {
             runRoot("wm dismiss-keyguard", false);
         }
         showLauncher();
-        return START_STICKY;
     }
 
     private Notification buildNotification() {
@@ -387,6 +381,9 @@ public class LauncherService extends Service {
 
     @Override
     public void onDestroy() {
+        if (dm != null && displayListener != null) {
+            try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
+        }
         if (wm != null) {
             if (launcherAdded) {
                 try { wm.removeView(launcher); } catch (Exception ignored) { }
