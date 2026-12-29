@@ -5,7 +5,9 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -91,6 +93,7 @@ public class LauncherService extends AccessibilityService {
     private int lastDisplayState = Display.STATE_UNKNOWN;
     private DisplayManager dm;
     private DisplayManager.DisplayListener displayListener;
+    private BroadcastReceiver pkgReceiver;
     private final List<Entry> entries = new ArrayList<>();
 
     private static class Entry {
@@ -222,6 +225,26 @@ public class LauncherService extends AccessibilityService {
             }
         };
         dm.registerDisplayListener(displayListener, handler);
+
+        pkgReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                handler.post(() -> {
+                    if (launcherAdded) populateGrid();
+                    else refreshApps();
+                });
+            }
+        };
+        IntentFilter pf = new IntentFilter();
+        pf.addAction(Intent.ACTION_PACKAGE_ADDED);
+        pf.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        pf.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        pf.addDataScheme("package");
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(pkgReceiver, pf, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(pkgReceiver, pf);
+        }
 
         if (lastDisplayState == Display.STATE_ON) {
             runRoot("wm dismiss-keyguard", false);
@@ -911,6 +934,9 @@ public class LauncherService extends AccessibilityService {
         handler.removeCallbacksAndMessages(null);
         if (dm != null && displayListener != null) {
             try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
+        }
+        if (pkgReceiver != null) {
+            try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
         }
         if (wm != null) {
             if (panelAdded) {
