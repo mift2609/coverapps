@@ -87,6 +87,8 @@ public class LauncherService extends AccessibilityService {
     private TextView tvAir;
     private TextView tvBt;
     private boolean wifiOn;
+    private volatile boolean statusBusy;
+    private volatile int notifGen;
     private boolean dataOn;
     private boolean airOn;
     private boolean btOn;
@@ -117,7 +119,8 @@ public class LauncherService extends AccessibilityService {
         @Override
         public void run() {
             updateClock();
-            refreshStatus();
+            Display d = dm == null ? null : dm.getDisplay(displayId);
+            if (d != null && d.getState() == Display.STATE_ON) refreshStatus();
             handler.postDelayed(this, 15000);
         }
     };
@@ -139,6 +142,7 @@ public class LauncherService extends AccessibilityService {
             for (Display d : dm.getDisplays()) {
                 if (d.getDisplayId() != Display.DEFAULT_DISPLAY) {
                     cover = d;
+                    displayId = d.getDisplayId();
                     break;
                 }
             }
@@ -215,7 +219,7 @@ public class LauncherService extends AccessibilityService {
 
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             for (WindowManager.LayoutParams lp : new WindowManager.LayoutParams[]{
-                    launcherLp, navLp, statusLp, panelLp}) {
+                    launcherLp, navLp, navEdgeLp, statusLp, panelLp}) {
                 lp.setFitInsetsTypes(0);
                 lp.setFitInsetsSides(0);
                 lp.layoutInDisplayCutoutMode =
@@ -240,6 +244,8 @@ public class LauncherService extends AccessibilityService {
                 int state = d.getState();
                 if (state == Display.STATE_ON && lastDisplayState != Display.STATE_ON) {
                     runRoot("wm dismiss-keyguard", false);
+                    if (!appMode) showLauncher();
+                    else raiseStatus();
                 }
                 lastDisplayState = state;
             }
@@ -310,7 +316,7 @@ public class LauncherService extends AccessibilityService {
                     opened = false;
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (!opened && ev.getY() - downY > dp(14)
+                    if (!opened && downY < dp(48) && ev.getY() - downY > dp(14)
                             && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
                         opened = true;
                         showPanel();
@@ -339,7 +345,8 @@ public class LauncherService extends AccessibilityService {
                     downX = ev.getX();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (downY - ev.getY() > dp(14)
+                    if ((downY < dp(52) || downY > getHeight() - dp(90))
+                            && downY - ev.getY() > dp(14)
                             && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
                         hidePanel();
                         return true;
@@ -419,7 +426,7 @@ public class LauncherService extends AccessibilityService {
         back.setContentDescription("Back");
         back.setOnClickListener(v -> {
             resetNavTimer();
-            runRoot("input -d 1 keyevent KEYCODE_BACK", false);
+            runRoot("input -d " + displayId + " keyevent KEYCODE_BACK", false);
         });
 
         nav.addView(recent);
@@ -594,6 +601,8 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void refreshStatus() {
+        if (statusBusy) return;
+        statusBusy = true;
         new Thread(() -> {
             String out = rootOut("echo W=$(settings get global wifi_on);"
                     + "echo A=$(settings get global airplane_mode_on);"
@@ -603,6 +612,7 @@ public class LauncherService extends AccessibilityService {
             boolean a = out.contains("A=1");
             boolean d = out.contains("D=1");
             boolean b = out.contains("B=1");
+            statusBusy = false;
             handler.post(() -> {
                 wifiOn = w;
                 airOn = a;
@@ -798,10 +808,11 @@ public class LauncherService extends AccessibilityService {
         loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         loading.setPadding(dp(2), dp(4), dp(2), dp(4));
         notifList.addView(loading);
+        final int gen = ++notifGen;
         new Thread(() -> {
             String dump = rootOut("dumpsys notification --noredact");
             List<String[]> items = parseNotifications(dump);
-            handler.post(() -> renderNotifications(items));
+            handler.post(() -> { if (gen == notifGen) renderNotifications(items); });
         }).start();
     }
 
@@ -1013,13 +1024,14 @@ public class LauncherService extends AccessibilityService {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
         runRoot("am start --display " + displayId
-                + " --user 0 -n " + component, true);
+                + " --user 0 -n '" + component + "'", true);
     }
 
     private String rootOut(String cmd) {
         StringBuilder out = new StringBuilder();
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+            Process p = new ProcessBuilder("su", "-c", cmd)
+                    .redirectErrorStream(true).start();
             BufferedReader br = new BufferedReader(
                     new InputStreamReader(p.getInputStream()));
             String line;
@@ -1027,7 +1039,7 @@ public class LauncherService extends AccessibilityService {
                 out.append(line).append('\n');
             }
             br.close();
-            p.waitFor();
+            if (!p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly();
         } catch (Exception e) {
             out.append("exec error: ").append(e);
         }
@@ -1039,7 +1051,8 @@ public class LauncherService extends AccessibilityService {
             int rc = -1;
             StringBuilder out = new StringBuilder();
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+                Process p = new ProcessBuilder("su", "-c", cmd)
+                        .redirectErrorStream(true).start();
                 BufferedReader br = new BufferedReader(
                         new InputStreamReader(p.getInputStream()));
                 String line;
@@ -1047,19 +1060,25 @@ public class LauncherService extends AccessibilityService {
                     out.append(line).append('\n');
                 }
                 br.close();
-                rc = p.waitFor();
+                if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) rc = p.exitValue();
+                else p.destroyForcibly();
             } catch (Exception e) {
                 out.append("exec error: ").append(e);
             }
             Log.d(TAG, "root [" + cmd + "] rc=" + rc + " out=" + out);
-            if (reopenOnFail && rc != 0) {
+            if (reopenOnFail && (rc != 0 || out.toString().contains("Error"))) {
                 handler.post(LauncherService.this::showLauncher);
             }
         }).start();
     }
 
     @Override
-    public void onDestroy() {
+    public boolean onUnbind(Intent intent) {
+        cleanup();
+        return super.onUnbind(intent);
+    }
+
+    private void cleanup() {
         handler.removeCallbacksAndMessages(null);
         if (dm != null && displayListener != null) {
             try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
@@ -1084,6 +1103,21 @@ public class LauncherService extends AccessibilityService {
                 try { wm.removeView(navEdge); } catch (Exception ignored) { }
             }
         }
+        launcherAdded = navAdded = navEdgeAdded = false;
+        statusAdded = panelAdded = false;
+        launcher = null;
+        nav = null;
+        navEdge = null;
+        statusBar = null;
+        panel = null;
+        wm = null;
+        coverCtx = null;
+        appMode = false;
+    }
+
+    @Override
+    public void onDestroy() {
+        cleanup();
         super.onDestroy();
     }
 }
