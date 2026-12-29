@@ -101,24 +101,25 @@ public class LauncherService extends AccessibilityService {
                 + " disp=" + (coverCtx.getDisplay() == null ? -1
                         : coverCtx.getDisplay().getDisplayId()));
         try {
-            java.lang.reflect.Field cf = AccessibilityService.class
-                    .getDeclaredField("mConnectionId");
-            cf.setAccessible(true);
-            int cid = cf.getInt(this);
-            Class<?> aic = Class.forName(
-                    "android.view.accessibility.AccessibilityInteractionClient");
-            Object conn = aic.getMethod("getConnection", int.class)
-                    .invoke(null, cid);
-            Object t1 = null, t0 = null;
-            if (conn != null) {
-                java.lang.reflect.Method gt = conn.getClass()
-                        .getMethod("getOverlayWindowToken", int.class);
-                t1 = gt.invoke(conn, displayId);
-                t0 = gt.invoke(conn, 0);
-            }
-            Log.d(TAG, "cid=" + cid + " conn=" + conn + " tok1=" + t1 + " tok0=" + t0);
+            Context c0 = createDisplayContext(dm.getDisplay(0))
+                    .createWindowContext(
+                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+            WindowManager w0 = (WindowManager) c0.getSystemService(
+                    Context.WINDOW_SERVICE);
+            View probe = new View(c0);
+            WindowManager.LayoutParams lp0 = new WindowManager.LayoutParams(
+                    1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSPARENT);
+            w0.addView(probe, lp0);
+            w0.removeView(probe);
+            Log.d(TAG, "d0 overlay OK");
         } catch (Throwable t) {
-            Log.d(TAG, "refl fail: " + t);
+            Log.d(TAG, "d0 overlay fail: " + t);
+        }
+        for (Display d : dm.getDisplays()) {
+            Log.d(TAG, "disp " + d.getDisplayId() + " state=" + d.getState());
         }
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
