@@ -103,6 +103,7 @@ public class LauncherService extends AccessibilityService {
     private boolean recentsAdded = false;
     private LinearLayout recentsList;
     private volatile int recentsGen;
+    private volatile long recentsClearedAt;
     private TextView btnWifi;
     private TextView btnData;
     private TextView btnAir;
@@ -679,7 +680,7 @@ public class LauncherService extends AccessibilityService {
         TextView title = new TextView(coverCtx);
         title.setText("Panel Cepat");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
@@ -687,8 +688,11 @@ public class LauncherService extends AccessibilityService {
         TextView close = new TextView(coverCtx);
         close.setText("Tutup");
         close.setTextColor(Color.WHITE);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        close.setPadding(dp(10), dp(4), dp(10), dp(4));
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(18), dp(10), dp(18), dp(10));
+        close.setMinHeight(dp(48));
+        close.setMinWidth(dp(110));
         GradientDrawable cbg = new GradientDrawable();
         cbg.setCornerRadius(dp(12));
         cbg.setColor(0xFF334155);
@@ -713,25 +717,32 @@ public class LauncherService extends AccessibilityService {
         styleNeutral(btnHotspot);
         styleNeutral(btnRefresh);
 
-        LinearLayout row1 = new LinearLayout(coverCtx);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        row1.addView(btnWifi);
-        row1.addView(btnHotspot);
-        row1.addView(btnData);
-        box.addView(row1);
+        // Grid 2 kolom, tombol gedhe ben gampang dipencet driji.
+        LinearLayout content = new LinearLayout(coverCtx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        TextView[] toggles = {btnWifi, btnData, btnAir, btnBt, btnHotspot, btnRefresh};
+        for (int i = 0; i < toggles.length; i += 2) {
+            LinearLayout row = new LinearLayout(coverCtx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.addView(toggles[i]);
+            if (i + 1 < toggles.length) row.addView(toggles[i + 1]);
+            content.addView(row);
+        }
 
-        LinearLayout row2 = new LinearLayout(coverCtx);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.addView(btnAir);
-        row2.addView(btnBt);
-        row2.addView(btnRefresh);
-        box.addView(row2);
+        TextView notifTitle = new TextView(coverCtx);
+        notifTitle.setText("Notifikasi");
+        notifTitle.setTextColor(0xFF94A3B8);
+        notifTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        notifTitle.setPadding(dp(4), dp(8), dp(4), dp(2));
+        content.addView(notifTitle);
+
+        notifList = new LinearLayout(coverCtx);
+        notifList.setOrientation(LinearLayout.VERTICAL);
+        content.addView(notifList);
 
         ScrollView nsv = new ScrollView(coverCtx);
         nsv.setVerticalScrollBarEnabled(false);
-        notifList = new LinearLayout(coverCtx);
-        notifList.setOrientation(LinearLayout.VERTICAL);
-        nsv.addView(notifList, new FrameLayout.LayoutParams(
+        nsv.addView(content, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
@@ -744,14 +755,15 @@ public class LauncherService extends AccessibilityService {
         TextView b = new TextView(coverCtx);
         b.setText(label);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
         b.setSingleLine(true);
-        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        b.setPadding(dp(6), dp(14), dp(6), dp(14));
+        b.setMinHeight(dp(56));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> action.run());
         return b;
@@ -880,7 +892,7 @@ public class LauncherService extends AccessibilityService {
         for (String[] it : items) {
             LinearLayout line = new LinearLayout(coverCtx);
             line.setOrientation(LinearLayout.VERTICAL);
-            line.setPadding(dp(4), dp(3), dp(4), dp(3));
+            line.setPadding(dp(8), dp(7), dp(8), dp(7));
             GradientDrawable lbg = new GradientDrawable();
             lbg.setCornerRadius(dp(8));
             lbg.setColor(0x331E293B);
@@ -894,7 +906,7 @@ public class LauncherService extends AccessibilityService {
             TextView t = new TextView(coverCtx);
             t.setText(it[0]);
             t.setTextColor(Color.WHITE);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             line.addView(t);
@@ -902,7 +914,7 @@ public class LauncherService extends AccessibilityService {
                 TextView x = new TextView(coverCtx);
                 x.setText(it[1]);
                 x.setTextColor(0xFFCBD5E1);
-                x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 x.setSingleLine(true);
                 x.setEllipsize(TextUtils.TruncateAt.END);
                 line.addView(x);
@@ -919,7 +931,7 @@ public class LauncherService extends AccessibilityService {
 
         LinearLayout box = new LinearLayout(coverCtx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(8), dp(28), dp(8), dp(6));
+        box.setPadding(dp(8), dp(30), dp(8), dp(6));
         recents.addView(box, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -930,15 +942,38 @@ public class LauncherService extends AccessibilityService {
         TextView title = new TextView(coverCtx);
         title.setText("Recent Apps");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
+        TextView clear = new TextView(coverCtx);
+        clear.setText("Hapus kabeh");
+        clear.setContentDescription("Hapus kabeh recent");
+        clear.setTextColor(Color.WHITE);
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        clear.setGravity(Gravity.CENTER);
+        clear.setPadding(dp(14), dp(10), dp(14), dp(10));
+        clear.setMinHeight(dp(48));
+        clear.setMinWidth(dp(130));
+        GradientDrawable hbg = new GradientDrawable();
+        hbg.setCornerRadius(dp(12));
+        hbg.setColor(0xFF991B1B);
+        clear.setBackground(hbg);
+        clear.setOnClickListener(v -> clearRecents());
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        hlp.setMargins(0, 0, dp(6), 0);
+        clear.setLayoutParams(hlp);
+        head.addView(clear);
         TextView close = new TextView(coverCtx);
         close.setText("Tutup");
         close.setTextColor(Color.WHITE);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        close.setPadding(dp(10), dp(4), dp(10), dp(4));
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(18), dp(10), dp(18), dp(10));
+        close.setMinHeight(dp(48));
+        close.setMinWidth(dp(110));
         GradientDrawable cbg = new GradientDrawable();
         cbg.setCornerRadius(dp(12));
         cbg.setColor(0xFF334155);
@@ -971,8 +1006,8 @@ public class LauncherService extends AccessibilityService {
         TextView loading = new TextView(coverCtx);
         loading.setText("Memuat recent apps...");
         loading.setTextColor(0xFF94A3B8);
-        loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        loading.setPadding(dp(2), dp(4), dp(2), dp(4));
+        loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        loading.setPadding(dp(4), dp(10), dp(4), dp(10));
         recentsList.addView(loading);
         try {
             wm.addView(recents, recentsLp);
@@ -1043,7 +1078,7 @@ public class LauncherService extends AccessibilityService {
             List<String> seen = new ArrayList<>();
             for (UsageStats st : stats) {
                 String pkg = st.getPackageName();
-                if (st.getLastTimeUsed() <= 0 || seen.contains(pkg)) continue;
+                if (st.getLastTimeUsed() <= recentsClearedAt || seen.contains(pkg)) continue;
                 if (pkg.equals(getPackageName())
                         || pkg.equals("com.sec.android.app.launcher")
                         || pkg.equals("com.android.systemui")) continue;
@@ -1066,48 +1101,94 @@ public class LauncherService extends AccessibilityService {
             TextView empty = new TextView(coverCtx);
             empty.setText("Tidak ada recent apps");
             empty.setTextColor(0xFF94A3B8);
-            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            empty.setPadding(dp(2), dp(4), dp(2), dp(4));
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            empty.setPadding(dp(4), dp(10), dp(4), dp(10));
             recentsList.addView(empty);
             return;
         }
-        for (Entry e : items) {
+        // Grid 2 kolom, item gedhe (dhuwur 64dp) ben gampang dipencet.
+        for (int i = 0; i < items.size(); i += 2) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(6), dp(4), dp(6), dp(4));
-            GradientDrawable rbg = new GradientDrawable();
-            rbg.setCornerRadius(dp(8));
-            rbg.setColor(0x331E293B);
-            row.setBackground(rbg);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(0, dp(1), 0, dp(1));
-            row.setLayoutParams(rlp);
+            for (int j = 0; j < 2; j++) {
+                int idx = i + j;
+                if (idx >= items.size()) {
+                    View space = new View(coverCtx);
+                    space.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                    row.addView(space);
+                    continue;
+                }
+                final Entry entry = items.get(idx);
+                LinearLayout item = new LinearLayout(coverCtx);
+                item.setOrientation(LinearLayout.HORIZONTAL);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(10), dp(8), dp(8), dp(8));
+                item.setMinimumHeight(dp(64));
+                GradientDrawable rbg = new GradientDrawable();
+                rbg.setCornerRadius(dp(12));
+                rbg.setColor(0x331E293B);
+                item.setBackground(rbg);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                ilp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                item.setLayoutParams(ilp);
 
-            ImageView iv = new ImageView(coverCtx);
-            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setImageDrawable(e.icon);
-            row.addView(iv);
+                ImageView iv = new ImageView(coverCtx);
+                iv.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                iv.setImageDrawable(entry.icon);
+                item.addView(iv);
 
-            TextView tv = new TextView(coverCtx);
-            tv.setText(e.label);
-            tv.setTextColor(Color.WHITE);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            tv.setSingleLine(true);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setPadding(dp(8), 0, 0, 0);
-            row.addView(tv);
+                TextView tv = new TextView(coverCtx);
+                tv.setText(entry.label);
+                tv.setTextColor(Color.WHITE);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                tv.setSingleLine(true);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+                tv.setPadding(dp(8), 0, 0, 0);
+                tv.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                item.addView(tv);
 
-            final Entry entry = e;
-            row.setOnClickListener(v -> {
-                hideRecents();
-                launchApp(entry.ai);
-            });
+                item.setOnClickListener(v -> {
+                    hideRecents();
+                    launchApp(entry.ai);
+                });
+                row.addView(item);
+            }
             recentsList.addView(row);
         }
+    }
+
+    private void clearRecents() {
+        recentsClearedAt = System.currentTimeMillis();
+        final int gen = ++recentsGen;
+        if (recentsList != null) {
+            recentsList.removeAllViews();
+            TextView t = new TextView(coverCtx);
+            t.setText("Ngapus recent apps...");
+            t.setTextColor(0xFF94A3B8);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            t.setPadding(dp(4), dp(10), dp(4), dp(10));
+            recentsList.addView(t);
+        }
+        new Thread(() -> {
+            String dump = rootOut("dumpsys activity recents");
+            List<String> ids = new ArrayList<>();
+            Matcher m = Pattern.compile("taskId=(\\d+)").matcher(dump == null ? "" : dump);
+            while (m.find()) {
+                if (!ids.contains(m.group(1))) ids.add(m.group(1));
+            }
+            StringBuilder cmd = new StringBuilder();
+            for (String id : ids) {
+                cmd.append("am task remove ").append(id).append("; ");
+            }
+            String out = ids.isEmpty() ? "ora ana task" : rootOut(cmd.toString());
+            Log.d(TAG, "clearRecents tasks=" + ids.size() + " out=" + out);
+            handler.post(() -> {
+                if (gen == recentsGen) renderRecents(new ArrayList<Entry>());
+            });
+        }).start();
     }
 
     private void refreshApps() {
