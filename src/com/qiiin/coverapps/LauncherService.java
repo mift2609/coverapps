@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
@@ -96,6 +98,11 @@ public class LauncherService extends AccessibilityService {
     private FrameLayout panel;
     private WindowManager.LayoutParams panelLp;
     private boolean panelAdded = false;
+    private FrameLayout recents;
+    private WindowManager.LayoutParams recentsLp;
+    private boolean recentsAdded = false;
+    private LinearLayout recentsList;
+    private volatile int recentsGen;
     private TextView btnWifi;
     private TextView btnData;
     private TextView btnAir;
@@ -162,6 +169,7 @@ public class LauncherService extends AccessibilityService {
         buildNav();
         buildStatusBar();
         buildPanel();
+        buildRecents();
 
         // TYPE_PRESENTATION (2037): tidak butuh token overlay, ada di atas activity
         // (termasuk Settings) dan tidak disembunyikan flag hide-non-system-overlay.
@@ -217,9 +225,20 @@ public class LauncherService extends AccessibilityService {
                 PixelFormat.TRANSLUCENT);
         panelLp.gravity = Gravity.TOP | Gravity.START;
 
+        recentsLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                PixelFormat.TRANSLUCENT);
+        recentsLp.gravity = Gravity.TOP | Gravity.START;
+
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             for (WindowManager.LayoutParams lp : new WindowManager.LayoutParams[]{
-                    launcherLp, navLp, navEdgeLp, statusLp, panelLp}) {
+                    launcherLp, navLp, navEdgeLp, statusLp, panelLp, recentsLp}) {
                 lp.setFitInsetsTypes(0);
                 lp.setFitInsetsSides(0);
                 lp.layoutInDisplayCutoutMode =
@@ -349,6 +368,7 @@ public class LauncherService extends AccessibilityService {
                             && downY - ev.getY() > dp(14)
                             && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
                         hidePanel();
+                        hideRecents();
                         return true;
                     }
                     break;
@@ -418,8 +438,9 @@ public class LauncherService extends AccessibilityService {
         recent.setContentDescription("Recent");
         recent.setOnClickListener(v -> {
             resetNavTimer();
-            runRoot("am start --display " + displayId
-                    + " -n com.sec.android.app.launcher/com.android.quickstep.RecentsActivity", false);
+            // Recents bawaan Samsung ora tampil nang display cover,
+            // dadi nganggo panel recent dhewe nang overlay.
+            showRecents();
         });
 
         TextView back = makeButton("\u2039");
@@ -890,6 +911,205 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+
+    private void buildRecents() {
+        recents = new SwipeUpFrameLayout(coverCtx);
+        recents.setBackgroundColor(0xF20D1117);
+        recents.setClickable(true);
+
+        LinearLayout box = new LinearLayout(coverCtx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(8), dp(28), dp(8), dp(6));
+        recents.addView(box, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout head = new LinearLayout(coverCtx);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(coverCtx);
+        title.setText("Recent Apps");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(title);
+        TextView close = new TextView(coverCtx);
+        close.setText("Tutup");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        close.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setCornerRadius(dp(12));
+        cbg.setColor(0xFF334155);
+        close.setBackground(cbg);
+        close.setOnClickListener(v -> hideRecents());
+        head.addView(close);
+        box.addView(head);
+
+        ScrollView rsv = new ScrollView(coverCtx);
+        rsv.setVerticalScrollBarEnabled(false);
+        recentsList = new LinearLayout(coverCtx);
+        recentsList.setOrientation(LinearLayout.VERTICAL);
+        rsv.addView(recentsList, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        rlp.topMargin = dp(4);
+        box.addView(rsv, rlp);
+    }
+
+    private void showRecents() {
+        if (recents == null) return;
+        hidePanel();
+        if (recentsAdded) {
+            try { wm.removeView(recents); } catch (Exception ignored) { }
+            recentsAdded = false;
+        }
+        recentsList.removeAllViews();
+        TextView loading = new TextView(coverCtx);
+        loading.setText("Memuat recent apps...");
+        loading.setTextColor(0xFF94A3B8);
+        loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        loading.setPadding(dp(2), dp(4), dp(2), dp(4));
+        recentsList.addView(loading);
+        try {
+            wm.addView(recents, recentsLp);
+            recentsAdded = true;
+        } catch (Exception e) {
+            Log.e(TAG, "add recents failed", e);
+            return;
+        }
+        final int gen = ++recentsGen;
+        new Thread(() -> {
+            if (entries.isEmpty()) refreshApps();
+            String dump = rootOut("appops set --uid " + getPackageName()
+                    + " GET_USAGE_STATS allow; dumpsys activity recents");
+            List<Entry> items = parseRecents(dump);
+            if (items.isEmpty()) items = usageRecents();
+            Log.d(TAG, "recents=" + items.size());
+            final List<Entry> result = items;
+            handler.post(() -> { if (gen == recentsGen) renderRecents(result); });
+        }).start();
+    }
+
+    private void hideRecents() {
+        recentsGen++;
+        if (recentsAdded) {
+            try { wm.removeView(recents); } catch (Exception ignored) { }
+            recentsAdded = false;
+        }
+    }
+
+    private Entry entryForPackage(String pkg) {
+        for (Entry e : entries) {
+            if (e.ai.packageName.equals(pkg)) return e;
+        }
+        return null;
+    }
+
+    private List<Entry> parseRecents(String dump) {
+        List<Entry> items = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        Pattern comp = Pattern.compile(
+                "([a-zA-Z][\\w]*(?:\\.[a-zA-Z][\\w]*)+)/([\\w.$]+)");
+        Matcher m = comp.matcher(dump == null ? "" : dump);
+        while (m.find() && items.size() < 12) {
+            String pkg = m.group(1);
+            if (seen.contains(pkg)) continue;
+            if (pkg.equals(getPackageName())
+                    || pkg.equals("com.sec.android.app.launcher")
+                    || pkg.equals("com.android.systemui")) continue;
+            Entry e = entryForPackage(pkg);
+            if (e == null) continue;
+            seen.add(pkg);
+            items.add(e);
+        }
+        return items;
+    }
+
+    private List<Entry> usageRecents() {
+        List<Entry> items = new ArrayList<>();
+        try {
+            UsageStatsManager usm = (UsageStatsManager)
+                    getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            List<UsageStats> stats = usm.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY, now - 7L * 24 * 3600 * 1000, now);
+            if (stats == null) return items;
+            Collections.sort(stats, (a, b) ->
+                    Long.compare(b.getLastTimeUsed(), a.getLastTimeUsed()));
+            List<String> seen = new ArrayList<>();
+            for (UsageStats st : stats) {
+                String pkg = st.getPackageName();
+                if (st.getLastTimeUsed() <= 0 || seen.contains(pkg)) continue;
+                if (pkg.equals(getPackageName())
+                        || pkg.equals("com.sec.android.app.launcher")
+                        || pkg.equals("com.android.systemui")) continue;
+                Entry e = entryForPackage(pkg);
+                if (e == null) continue;
+                seen.add(pkg);
+                items.add(e);
+                if (items.size() >= 12) break;
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "usageRecents failed", e);
+        }
+        return items;
+    }
+
+    private void renderRecents(List<Entry> items) {
+        if (recentsList == null) return;
+        recentsList.removeAllViews();
+        if (items.isEmpty()) {
+            TextView empty = new TextView(coverCtx);
+            empty.setText("Tidak ada recent apps");
+            empty.setTextColor(0xFF94A3B8);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            empty.setPadding(dp(2), dp(4), dp(2), dp(4));
+            recentsList.addView(empty);
+            return;
+        }
+        for (Entry e : items) {
+            LinearLayout row = new LinearLayout(coverCtx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(6), dp(4), dp(6), dp(4));
+            GradientDrawable rbg = new GradientDrawable();
+            rbg.setCornerRadius(dp(8));
+            rbg.setColor(0x331E293B);
+            row.setBackground(rbg);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.setMargins(0, dp(1), 0, dp(1));
+            row.setLayoutParams(rlp);
+
+            ImageView iv = new ImageView(coverCtx);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(e.icon);
+            row.addView(iv);
+
+            TextView tv = new TextView(coverCtx);
+            tv.setText(e.label);
+            tv.setTextColor(Color.WHITE);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setPadding(dp(8), 0, 0, 0);
+            row.addView(tv);
+
+            final Entry entry = e;
+            row.setOnClickListener(v -> {
+                hideRecents();
+                launchApp(entry.ai);
+            });
+            recentsList.addView(row);
+        }
+    }
+
     private void refreshApps() {
         entries.clear();
         PackageManager pm = getPackageManager();
@@ -990,6 +1210,7 @@ public class LauncherService extends AccessibilityService {
         appMode = false;
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
+        hideRecents();
         hideNavEdge();
         if (navAdded) {
             try { wm.removeView(nav); } catch (Exception ignored) { }
@@ -1011,6 +1232,7 @@ public class LauncherService extends AccessibilityService {
 
     private void hideLauncher() {
         hidePanel();
+        hideRecents();
         appMode = true;
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
@@ -1090,6 +1312,9 @@ public class LauncherService extends AccessibilityService {
             if (panelAdded) {
                 try { wm.removeView(panel); } catch (Exception ignored) { }
             }
+            if (recentsAdded) {
+                try { wm.removeView(recents); } catch (Exception ignored) { }
+            }
             if (statusAdded) {
                 try { wm.removeView(statusBar); } catch (Exception ignored) { }
             }
@@ -1104,12 +1329,13 @@ public class LauncherService extends AccessibilityService {
             }
         }
         launcherAdded = navAdded = navEdgeAdded = false;
-        statusAdded = panelAdded = false;
+        statusAdded = panelAdded = recentsAdded = false;
         launcher = null;
         nav = null;
         navEdge = null;
         statusBar = null;
         panel = null;
+        recents = null;
         wm = null;
         coverCtx = null;
         appMode = false;
