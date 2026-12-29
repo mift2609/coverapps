@@ -21,6 +21,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
@@ -248,8 +249,39 @@ public class LauncherService extends AccessibilityService {
         return Math.round(v * density);
     }
 
+    private class SwipeFrameLayout extends FrameLayout {
+        private float downY;
+        private float downX;
+        private boolean opened;
+
+        SwipeFrameLayout(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY = ev.getY();
+                    downX = ev.getX();
+                    opened = false;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!opened && ev.getY() - downY > dp(14)
+                            && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
+                        opened = true;
+                        showPanel();
+                        return true;
+                    }
+                    break;
+            }
+            if (opened) return true;
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
     private void buildLauncher() {
-        launcher = new FrameLayout(coverCtx);
+        launcher = new SwipeFrameLayout(coverCtx);
         launcher.setBackgroundColor(Color.parseColor("#0D1117"));
 
         ScrollView sv = new ScrollView(coverCtx);
@@ -311,7 +343,22 @@ public class LauncherService extends AccessibilityService {
         statusBar.setGravity(Gravity.CENTER_VERTICAL);
         statusBar.setBackgroundColor(0xCC0D1117);
         statusBar.setPadding(dp(8), dp(2), dp(6), dp(2));
-        statusBar.setOnClickListener(v -> showPanel());
+        statusBar.setOnTouchListener(new View.OnTouchListener() {
+            float y0;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    y0 = ev.getY();
+                    return true;
+                }
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                    if (ev.getY() - y0 > -dp(20)) showPanel();
+                    return true;
+                }
+                return true;
+            }
+        });
 
         clockView = new TextView(coverCtx);
         clockView.setTextColor(Color.WHITE);
