@@ -280,6 +280,33 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    private class SwipeUpFrameLayout extends FrameLayout {
+        private float downY;
+        private float downX;
+
+        SwipeUpFrameLayout(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY = ev.getY();
+                    downX = ev.getX();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (downY - ev.getY() > dp(14)
+                            && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
+                        hidePanel();
+                        return true;
+                    }
+                    break;
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
     private void buildLauncher() {
         launcher = new SwipeFrameLayout(coverCtx);
         launcher.setBackgroundColor(Color.parseColor("#0D1117"));
@@ -448,7 +475,7 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void buildPanel() {
-        panel = new FrameLayout(coverCtx);
+        panel = new SwipeUpFrameLayout(coverCtx);
         panel.setBackgroundColor(0xE60D1117);
         panel.setClickable(true);
 
