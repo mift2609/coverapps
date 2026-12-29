@@ -1,7 +1,6 @@
 package com.qiiin.coverapps;
 
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -16,9 +15,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
-import android.os.IBinder;
 import android.os.Looper;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
@@ -36,10 +33,15 @@ import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.text.Collator;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class LauncherService extends AccessibilityService {
     private static final String TAG = "CoverApps";
@@ -52,6 +54,7 @@ public class LauncherService extends AccessibilityService {
     private Context coverCtx;
     private WindowManager wm;
     private float density;
+
     private FrameLayout launcher;
     private LinearLayout grid;
     private LinearLayout nav;
@@ -59,6 +62,31 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams navLp;
     private boolean launcherAdded = false;
     private boolean navAdded = false;
+
+    private LinearLayout statusBar;
+    private WindowManager.LayoutParams statusLp;
+    private boolean statusAdded = false;
+    private TextView clockView;
+    private TextView notifView;
+    private TextView tvWifi;
+    private TextView tvData;
+    private TextView tvAir;
+    private TextView tvBt;
+    private boolean wifiOn;
+    private boolean dataOn;
+    private boolean airOn;
+    private boolean btOn;
+
+    private FrameLayout panel;
+    private WindowManager.LayoutParams panelLp;
+    private boolean panelAdded = false;
+    private TextView btnWifi;
+    private TextView btnData;
+    private TextView btnAir;
+    private TextView btnBt;
+    private LinearLayout notifList;
+    private int notifCount = 0;
+
     private int lastDisplayState = Display.STATE_UNKNOWN;
     private DisplayManager dm;
     private DisplayManager.DisplayListener displayListener;
@@ -69,6 +97,15 @@ public class LauncherService extends AccessibilityService {
         String label;
         Drawable icon;
     }
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            updateClock();
+            refreshStatus();
+            handler.postDelayed(this, 15000);
+        }
+    };
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) { }
@@ -104,6 +141,8 @@ public class LauncherService extends AccessibilityService {
 
         buildLauncher();
         buildNav();
+        buildStatusBar();
+        buildPanel();
 
         // TYPE_PRESENTATION (2037): tidak butuh token overlay, ada di atas activity
         // (termasuk Settings) dan tidak disembunyikan flag hide-non-system-overlay.
@@ -118,12 +157,6 @@ public class LauncherService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT);
         launcherLp.gravity = Gravity.TOP | Gravity.START;
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            launcherLp.setFitInsetsTypes(0);
-            launcherLp.setFitInsetsSides(0);
-            launcherLp.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        }
 
         navLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -136,6 +169,36 @@ public class LauncherService extends AccessibilityService {
         navLp.gravity = Gravity.BOTTOM | Gravity.START;
         navLp.x = dp(4);
         navLp.y = dp(4);
+
+        statusLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        statusLp.gravity = Gravity.TOP | Gravity.START;
+
+        panelLp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        panelLp.gravity = Gravity.TOP | Gravity.START;
+
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            for (WindowManager.LayoutParams lp : new WindowManager.LayoutParams[]{
+                    launcherLp, navLp, statusLp, panelLp}) {
+                lp.setFitInsetsTypes(0);
+                lp.setFitInsetsSides(0);
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            }
+        }
 
         Display initial = dm.getDisplay(displayId);
         lastDisplayState = initial == null ? Display.STATE_UNKNOWN : initial.getState();
@@ -164,6 +227,8 @@ public class LauncherService extends AccessibilityService {
         if (lastDisplayState == Display.STATE_ON) {
             runRoot("wm dismiss-keyguard", false);
         }
+        updateClock();
+        handler.post(tick);
         showLauncher();
     }
 
@@ -195,7 +260,7 @@ public class LauncherService extends AccessibilityService {
 
         grid = new LinearLayout(coverCtx);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(4), dp(26), dp(4), dp(8));
+        grid.setPadding(dp(4), dp(30), dp(4), dp(8));
         sv.addView(grid, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -208,14 +273,21 @@ public class LauncherService extends AccessibilityService {
         nav = new LinearLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView home = makeButton("\u2630");
+        TextView home = makeButton("\u2302");
+        home.setContentDescription("Home");
         home.setOnClickListener(v -> showLauncher());
 
         TextView back = makeButton("\u2190");
+        back.setContentDescription("Back");
         back.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_BACK", false));
+
+        TextView recent = makeButton("\u25A1");
+        recent.setContentDescription("Recent");
+        recent.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_APP_SWITCH", false));
 
         nav.addView(home);
         nav.addView(back);
+        nav.addView(recent);
     }
 
     private TextView makeButton(String text) {
@@ -234,6 +306,341 @@ public class LauncherService extends AccessibilityService {
         lp.setMargins(dp(2), dp(2), dp(2), dp(2));
         b.setLayoutParams(lp);
         return b;
+    }
+
+    private void buildStatusBar() {
+        statusBar = new LinearLayout(coverCtx);
+        statusBar.setOrientation(LinearLayout.HORIZONTAL);
+        statusBar.setGravity(Gravity.CENTER_VERTICAL);
+        statusBar.setBackgroundColor(0xCC0D1117);
+        statusBar.setPadding(dp(8), dp(2), dp(6), dp(2));
+        statusBar.setOnClickListener(v -> showPanel());
+
+        clockView = new TextView(coverCtx);
+        clockView.setTextColor(Color.WHITE);
+        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        clockView.setIncludeFontPadding(false);
+        statusBar.addView(clockView);
+
+        View spacer1 = new View(coverCtx);
+        spacer1.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        statusBar.addView(spacer1);
+
+        notifView = new TextView(coverCtx);
+        notifView.setText("Notif");
+        notifView.setTextColor(Color.WHITE);
+        notifView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        notifView.setIncludeFontPadding(false);
+        notifView.setPadding(dp(6), dp(2), dp(6), dp(2));
+        GradientDrawable nbg = new GradientDrawable();
+        nbg.setCornerRadius(dp(10));
+        nbg.setColor(0x553B82F6);
+        notifView.setBackground(nbg);
+        statusBar.addView(notifView);
+
+        View spacer2 = new View(coverCtx);
+        spacer2.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        statusBar.addView(spacer2);
+
+        tvWifi = makeStatusIcon("WiFi");
+        tvData = makeStatusIcon("Data");
+        tvAir = makeStatusIcon("Pswt");
+        tvBt = makeStatusIcon("BT");
+        statusBar.addView(tvWifi);
+        statusBar.addView(tvData);
+        statusBar.addView(tvAir);
+        statusBar.addView(tvBt);
+    }
+
+    private TextView makeStatusIcon(String text) {
+        TextView t = new TextView(coverCtx);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        t.setIncludeFontPadding(false);
+        t.setPadding(dp(3), 0, dp(3), 0);
+        t.setTextColor(0xFF64748B);
+        return t;
+    }
+
+    private void updateClock() {
+        if (clockView == null) return;
+        clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+    }
+
+    private void refreshStatus() {
+        new Thread(() -> {
+            String out = rootOut("echo W=$(settings get global wifi_on);"
+                    + "echo A=$(settings get global airplane_mode_on);"
+                    + "echo D=$(settings get global mobile_data);"
+                    + "echo B=$(settings get global bluetooth_on)");
+            boolean w = out.contains("W=1");
+            boolean a = out.contains("A=1");
+            boolean d = out.contains("D=1");
+            boolean b = out.contains("B=1");
+            handler.post(() -> {
+                wifiOn = w;
+                airOn = a;
+                dataOn = d;
+                btOn = b;
+                applyStatus();
+            });
+        }).start();
+    }
+
+    private void applyStatus() {
+        if (tvWifi != null) {
+            tvWifi.setTextColor(wifiOn ? 0xFF4ADE80 : 0xFF64748B);
+            tvData.setTextColor(dataOn ? 0xFF4ADE80 : 0xFF64748B);
+            tvAir.setTextColor(airOn ? 0xFFF87171 : 0xFF64748B);
+            tvBt.setTextColor(btOn ? 0xFF4ADE80 : 0xFF64748B);
+            notifView.setText(notifCount > 0 ? "Notif " + notifCount : "Notif");
+        }
+        if (btnWifi != null) {
+            styleToggle(btnWifi, "WiFi", wifiOn);
+            styleToggle(btnData, "Data", dataOn);
+            styleToggle(btnAir, "Pesawat", airOn);
+            styleToggle(btnBt, "Bluetooth", btOn);
+        }
+    }
+
+    private void buildPanel() {
+        panel = new FrameLayout(coverCtx);
+        panel.setBackgroundColor(0xE60D1117);
+        panel.setClickable(true);
+
+        LinearLayout box = new LinearLayout(coverCtx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(8), dp(6), dp(8), dp(6));
+        panel.addView(box, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout head = new LinearLayout(coverCtx);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = new TextView(coverCtx);
+        title.setText("Panel Cepat");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(title);
+
+        TextView close = new TextView(coverCtx);
+        close.setText("Tutup");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        close.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setCornerRadius(dp(12));
+        cbg.setColor(0xFF334155);
+        close.setBackground(cbg);
+        close.setOnClickListener(v -> hidePanel());
+        head.addView(close);
+        box.addView(head);
+
+        btnWifi = makeToggle("WiFi", () -> toggle("wifi"));
+        btnData = makeToggle("Data", () -> toggle("data"));
+        btnAir = makeToggle("Pesawat", () -> toggle("air"));
+        btnBt = makeToggle("Bluetooth", () -> toggle("bt"));
+        TextView btnHotspot = makeToggle("Hotspot", () -> {
+            hidePanel();
+            runRoot("am start --display " + displayId
+                    + " -n 'com.android.settings/.Settings$WifiTetherSettingsActivity'", false);
+        });
+
+        LinearLayout row1 = new LinearLayout(coverCtx);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(btnWifi);
+        row1.addView(btnHotspot);
+        row1.addView(btnData);
+        box.addView(row1);
+
+        LinearLayout row2 = new LinearLayout(coverCtx);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(btnAir);
+        row2.addView(btnBt);
+        row2.addView(makeToggle("Segarkan", () -> {
+            refreshStatus();
+            loadNotifications();
+        }));
+        box.addView(row2);
+
+        ScrollView nsv = new ScrollView(coverCtx);
+        nsv.setVerticalScrollBarEnabled(false);
+        notifList = new LinearLayout(coverCtx);
+        notifList.setOrientation(LinearLayout.VERTICAL);
+        nsv.addView(notifList, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        nlp.topMargin = dp(4);
+        box.addView(nsv, nlp);
+    }
+
+    private TextView makeToggle(String label, Runnable action) {
+        TextView b = new TextView(coverCtx);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setGravity(Gravity.CENTER);
+        b.setIncludeFontPadding(false);
+        b.setSingleLine(true);
+        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    private void styleToggle(TextView b, String label, boolean on) {
+        b.setText(label + (on ? " ON" : " OFF"));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(on ? 0xFF2563EB : 0xFF334155);
+        b.setBackground(bg);
+    }
+
+    private void toggle(String what) {
+        boolean cur;
+        String cmd;
+        switch (what) {
+            case "wifi":
+                cur = wifiOn;
+                cmd = "cmd wifi set-wifi-enabled " + (cur ? "disabled" : "enabled");
+                break;
+            case "data":
+                cur = dataOn;
+                cmd = "svc data " + (cur ? "disable" : "enable");
+                break;
+            case "air":
+                cur = airOn;
+                cmd = "cmd connectivity airplane-mode " + (cur ? "disable" : "enable");
+                break;
+            default:
+                cur = btOn;
+                cmd = "cmd bluetooth_manager " + (cur ? "disable" : "enable");
+                break;
+        }
+        runRoot(cmd, false);
+        handler.postDelayed(this::refreshStatus, 1200);
+    }
+
+    private void showPanel() {
+        if (panel == null) return;
+        if (panelAdded) {
+            try { wm.removeView(panel); } catch (Exception ignored) { }
+            panelAdded = false;
+        }
+        loadNotifications();
+        refreshStatus();
+        try {
+            wm.addView(panel, panelLp);
+            panelAdded = true;
+        } catch (Exception e) {
+            Log.e(TAG, "add panel failed", e);
+        }
+    }
+
+    private void hidePanel() {
+        if (panelAdded) {
+            try { wm.removeView(panel); } catch (Exception ignored) { }
+            panelAdded = false;
+        }
+    }
+
+    private void loadNotifications() {
+        if (notifList == null) return;
+        notifList.removeAllViews();
+        TextView loading = new TextView(coverCtx);
+        loading.setText("Memuat notifikasi...");
+        loading.setTextColor(0xFF94A3B8);
+        loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        loading.setPadding(dp(2), dp(4), dp(2), dp(4));
+        notifList.addView(loading);
+        new Thread(() -> {
+            String dump = rootOut("dumpsys notification --noredact");
+            List<String[]> items = parseNotifications(dump);
+            handler.post(() -> renderNotifications(items));
+        }).start();
+    }
+
+    private List<String[]> parseNotifications(String dump) {
+        List<String[]> items = new ArrayList<>();
+        String[] blocks = dump.split("NotificationRecord\\(");
+        Pattern titlePat = Pattern.compile("android\\.title=(?:String|CharSequence) \\((.*)\\)\\s*$");
+        Pattern textPat = Pattern.compile("android\\.text=(?:String|CharSequence) \\((.*)\\)\\s*$");
+        Pattern pkgPat = Pattern.compile("pkg=([^ ]+)");
+        for (int i = 1; i < blocks.length; i++) {
+            String block = blocks[i];
+            Matcher pm = pkgPat.matcher(block);
+            String pkg = pm.find() ? pm.group(1) : "";
+            if (pkg.equals(getPackageName())) continue;
+            String title = null;
+            String text = null;
+            for (String line : block.split("\n")) {
+                Matcher tm = titlePat.matcher(line.trim());
+                if (tm.matches() && title == null) title = tm.group(1);
+                Matcher xm = textPat.matcher(line.trim());
+                if (xm.matches() && text == null) text = xm.group(1);
+            }
+            if (title == null && text == null) continue;
+            items.add(new String[]{title == null ? pkg : title, text == null ? "" : text});
+            if (items.size() >= 15) break;
+        }
+        return items;
+    }
+
+    private void renderNotifications(List<String[]> items) {
+        if (notifList == null) return;
+        notifList.removeAllViews();
+        notifCount = items.size();
+        notifView.setText(notifCount > 0 ? "Notif " + notifCount : "Notif");
+        if (items.isEmpty()) {
+            TextView empty = new TextView(coverCtx);
+            empty.setText("Tidak ada notifikasi");
+            empty.setTextColor(0xFF94A3B8);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            empty.setPadding(dp(2), dp(4), dp(2), dp(4));
+            notifList.addView(empty);
+            return;
+        }
+        for (String[] it : items) {
+            LinearLayout line = new LinearLayout(coverCtx);
+            line.setOrientation(LinearLayout.VERTICAL);
+            line.setPadding(dp(4), dp(3), dp(4), dp(3));
+            GradientDrawable lbg = new GradientDrawable();
+            lbg.setCornerRadius(dp(8));
+            lbg.setColor(0x331E293B);
+            line.setBackground(lbg);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            llp.setMargins(0, dp(1), 0, dp(1));
+            line.setLayoutParams(llp);
+
+            TextView t = new TextView(coverCtx);
+            t.setText(it[0]);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            line.addView(t);
+            if (!it[1].isEmpty()) {
+                TextView x = new TextView(coverCtx);
+                x.setText(it[1]);
+                x.setTextColor(0xFFCBD5E1);
+                x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                x.setSingleLine(true);
+                x.setEllipsize(TextUtils.TruncateAt.END);
+                line.addView(x);
+            }
+            notifList.addView(line);
+        }
     }
 
     private void refreshApps() {
@@ -264,6 +671,7 @@ public class LauncherService extends AccessibilityService {
                 return collator.compare(a.label, b.label);
             }
         });
+        Log.d(TAG, "apps=" + entries.size());
     }
 
     private void populateGrid() {
@@ -316,8 +724,23 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    private void raiseStatus() {
+        if (statusBar == null) return;
+        if (statusAdded) {
+            try { wm.removeView(statusBar); } catch (Exception ignored) { }
+            statusAdded = false;
+        }
+        try {
+            wm.addView(statusBar, statusLp);
+            statusAdded = true;
+        } catch (Exception e) {
+            Log.e(TAG, "add status failed", e);
+        }
+    }
+
     private void showLauncher() {
         if (launcher == null) return;
+        hidePanel();
         if (navAdded) {
             try { wm.removeView(nav); } catch (Exception ignored) { }
             navAdded = false;
@@ -333,9 +756,11 @@ public class LauncherService extends AccessibilityService {
         } catch (Exception e) {
             Log.e(TAG, "add launcher failed", e);
         }
+        raiseStatus();
     }
 
     private void hideLauncher() {
+        hidePanel();
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
             launcherAdded = false;
@@ -348,6 +773,7 @@ public class LauncherService extends AccessibilityService {
                 Log.e(TAG, "add nav failed", e);
             }
         }
+        raiseStatus();
     }
 
     private void launchApp(final ActivityInfo ai) {
@@ -355,6 +781,24 @@ public class LauncherService extends AccessibilityService {
         final String component = ai.packageName + "/" + ai.name;
         runRoot("am start --display " + displayId
                 + " --user 0 -n " + component, true);
+    }
+
+    private String rootOut(String cmd) {
+        StringBuilder out = new StringBuilder();
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+            BufferedReader br = new BufferedReader(
+                    new InputStreamReader(p.getInputStream()));
+            String line;
+            while ((line = br.readLine()) != null) {
+                out.append(line).append('\n');
+            }
+            br.close();
+            p.waitFor();
+        } catch (Exception e) {
+            out.append("exec error: ").append(e);
+        }
+        return out.toString();
     }
 
     private void runRoot(final String cmd, final boolean reopenOnFail) {
@@ -383,10 +827,17 @@ public class LauncherService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         if (dm != null && displayListener != null) {
             try { dm.unregisterDisplayListener(displayListener); } catch (Exception ignored) { }
         }
         if (wm != null) {
+            if (panelAdded) {
+                try { wm.removeView(panel); } catch (Exception ignored) { }
+            }
+            if (statusAdded) {
+                try { wm.removeView(statusBar); } catch (Exception ignored) { }
+            }
             if (launcherAdded) {
                 try { wm.removeView(launcher); } catch (Exception ignored) { }
             }
