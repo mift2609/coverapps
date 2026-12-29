@@ -100,6 +100,26 @@ public class LauncherService extends AccessibilityService {
         Log.d(TAG, "ctx=" + coverCtx.getClass().getName()
                 + " disp=" + (coverCtx.getDisplay() == null ? -1
                         : coverCtx.getDisplay().getDisplayId()));
+        try {
+            java.lang.reflect.Field cf = AccessibilityService.class
+                    .getDeclaredField("mConnectionId");
+            cf.setAccessible(true);
+            int cid = cf.getInt(this);
+            Class<?> aic = Class.forName(
+                    "android.view.accessibility.AccessibilityInteractionClient");
+            Object conn = aic.getMethod("getConnection", int.class)
+                    .invoke(null, cid);
+            Object t1 = null, t0 = null;
+            if (conn != null) {
+                java.lang.reflect.Method gt = conn.getClass()
+                        .getMethod("getOverlayWindowToken", int.class);
+                t1 = gt.invoke(conn, displayId);
+                t0 = gt.invoke(conn, 0);
+            }
+            Log.d(TAG, "cid=" + cid + " conn=" + conn + " tok1=" + t1 + " tok0=" + t0);
+        } catch (Throwable t) {
+            Log.d(TAG, "refl fail: " + t);
+        }
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
 
