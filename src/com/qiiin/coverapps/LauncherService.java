@@ -99,7 +99,8 @@ public class LauncherService extends AccessibilityService {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
                 .createDisplayContext(cover);
         Log.d(TAG, "ctx=" + coverCtx.getClass().getName()
-                + " disp=" + coverCtx.getDisplayId());
+                + " disp=" + (coverCtx.getDisplay() == null ? -1
+                        : coverCtx.getDisplay().getDisplayId()));
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
 
