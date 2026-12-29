@@ -159,16 +159,14 @@ public class LauncherService extends AccessibilityService {
         launcherLp.gravity = Gravity.TOP | Gravity.START;
 
         navLp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        navLp.gravity = Gravity.BOTTOM | Gravity.START;
-        navLp.x = dp(4);
-        navLp.y = dp(4);
+        navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
 
         statusLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -272,38 +270,37 @@ public class LauncherService extends AccessibilityService {
     private void buildNav() {
         nav = new LinearLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.setBackgroundColor(0x990D1117);
+        nav.setPadding(dp(6), dp(2), dp(6), dp(2));
 
         TextView home = makeButton("\u2302");
         home.setContentDescription("Home");
         home.setOnClickListener(v -> showLauncher());
 
-        TextView back = makeButton("\u2190");
-        back.setContentDescription("Back");
-        back.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_BACK", false));
-
-        TextView recent = makeButton("\u25A1");
+        TextView recent = makeButton("|||");
         recent.setContentDescription("Recent");
         recent.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_APP_SWITCH", false));
 
+        TextView back = makeButton("\u2039");
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> runRoot("input -d 1 keyevent KEYCODE_BACK", false));
+
+        nav.addView(recent);
         nav.addView(home);
         nav.addView(back);
-        nav.addView(recent);
     }
 
     private TextView makeButton(String text) {
         TextView b = new TextView(coverCtx);
         b.setText(text);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, text.startsWith("|") ? 13 : 22);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xCC1F2937);
-        b.setBackground(bg);
-        int s = dp(42);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        b.setBackgroundColor(0x00000000);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(42));
+        lp.setMargins(dp(8), 0, dp(8), 0);
         b.setLayoutParams(lp);
         return b;
     }
@@ -449,6 +446,12 @@ public class LauncherService extends AccessibilityService {
             runRoot("am start --display " + displayId
                     + " -n 'com.android.settings/.Settings$WifiTetherSettingsActivity'", false);
         });
+        TextView btnRefresh = makeToggle("Segarkan", () -> {
+            refreshStatus();
+            loadNotifications();
+        });
+        styleNeutral(btnHotspot);
+        styleNeutral(btnRefresh);
 
         LinearLayout row1 = new LinearLayout(coverCtx);
         row1.setOrientation(LinearLayout.HORIZONTAL);
@@ -461,10 +464,7 @@ public class LauncherService extends AccessibilityService {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.addView(btnAir);
         row2.addView(btnBt);
-        row2.addView(makeToggle("Segarkan", () -> {
-            refreshStatus();
-            loadNotifications();
-        }));
+        row2.addView(btnRefresh);
         box.addView(row2);
 
         ScrollView nsv = new ScrollView(coverCtx);
@@ -495,6 +495,13 @@ public class LauncherService extends AccessibilityService {
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> action.run());
         return b;
+    }
+
+    private void styleNeutral(TextView b) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(0xFF334155);
+        b.setBackground(bg);
     }
 
     private void styleToggle(TextView b, String label, boolean on) {
