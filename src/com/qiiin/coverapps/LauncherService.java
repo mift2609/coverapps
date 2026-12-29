@@ -99,31 +99,48 @@ public class LauncherService extends AccessibilityService {
         coverCtx = createDisplayContext(cover);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
+
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify(1, buildNotification());
+
+        // Display 1 tidak dapat token overlay accessibility dari sistem (tak ada di
+        // DisplayManager.getDisplays()), jadi pakai token overlay display 0.
         try {
             Context c0 = createDisplayContext(dm.getDisplay(0))
                     .createWindowContext(
                             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
-            WindowManager w0 = (WindowManager) c0.getSystemService(
+            final WindowManager w0 = (WindowManager) c0.getSystemService(
                     Context.WINDOW_SERVICE);
-            View probe = new View(c0);
+            final View probe = new View(c0);
             WindowManager.LayoutParams lp0 = new WindowManager.LayoutParams(
                     1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSPARENT);
+            probe.addOnAttachStateChangeListener(
+                    new View.OnAttachStateChangeListener() {
+                        @Override
+                        public void onViewAttachedToWindow(View v) {
+                            final IBinder token = v.getWindowToken();
+                            Log.d(TAG, "overlayToken=" + token);
+                            handler.post(() -> {
+                                initOverlay(token);
+                                try { w0.removeView(probe); } catch (Exception ignored) { }
+                            });
+                        }
+
+                        @Override
+                        public void onViewDetachedFromWindow(View v) { }
+                    });
             w0.addView(probe, lp0);
-            overlayToken = probe.getWindowToken();
-            w0.removeView(probe);
-            Log.d(TAG, "overlayToken=" + overlayToken);
         } catch (Throwable t) {
-            Log.d(TAG, "probe fail: " + t);
+            Log.e(TAG, "probe fail", t);
         }
-        wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
-        density = coverCtx.getResources().getDisplayMetrics().density;
+    }
 
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm != null) nm.notify(1, buildNotification());
-
+    private void initOverlay(IBinder token) {
+        if (launcher != null) return;
+        overlayToken = token;
         buildLauncher();
         buildNav();
 
