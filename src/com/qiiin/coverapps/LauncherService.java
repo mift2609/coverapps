@@ -42,7 +42,7 @@ import java.util.List;
 public class LauncherService extends Service {
     private static final String TAG = "CoverApps";
     private static final String CHANNEL = "coverapps";
-    private static final int COLS = 5;
+    private static final int COLS = 4;
     private static final int COVER_DISPLAY_ID = 1;
 
     private int displayId = COVER_DISPLAY_ID;
@@ -57,6 +57,8 @@ public class LauncherService extends Service {
     private WindowManager.LayoutParams navLp;
     private boolean launcherAdded = false;
     private boolean navAdded = false;
+    private int lastDisplayState = Display.STATE_UNKNOWN;
+    private DisplayManager dm;
     private final List<Entry> entries = new ArrayList<>();
 
     private static class Entry {
@@ -78,11 +80,11 @@ public class LauncherService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (launcher != null) return START_NOT_STICKY;
+        if (launcher != null) return START_STICKY;
         displayId = intent == null ? COVER_DISPLAY_ID
                 : intent.getIntExtra("display_id", COVER_DISPLAY_ID);
 
-        DisplayManager dm = getSystemService(DisplayManager.class);
+        dm = getSystemService(DisplayManager.class);
         Display cover = dm.getDisplay(displayId);
         if (cover == null) {
             for (Display d : dm.getDisplays()) {
@@ -116,9 +118,16 @@ public class LauncherService extends Service {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT);
         launcherLp.gravity = Gravity.TOP | Gravity.START;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            launcherLp.setFitInsetsTypes(0);
+            launcherLp.setFitInsetsSides(0);
+            launcherLp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
 
         navLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -132,8 +141,34 @@ public class LauncherService extends Service {
         navLp.x = dp(4);
         navLp.y = dp(4);
 
+        Display initial = dm.getDisplay(displayId);
+        lastDisplayState = initial == null ? Display.STATE_UNKNOWN : initial.getState();
+        dm.registerDisplayListener(new DisplayManager.DisplayListener() {
+            @Override
+            public void onDisplayAdded(int id) { }
+
+            @Override
+            public void onDisplayRemoved(int id) { }
+
+            @Override
+            public void onDisplayChanged(int id) {
+                if (id != displayId) return;
+                Display d = dm.getDisplay(displayId);
+                if (d == null) return;
+                int state = d.getState();
+                if (state == Display.STATE_ON && lastDisplayState != Display.STATE_ON) {
+                    runRoot("wm dismiss-keyguard", false);
+                    handler.postDelayed(LauncherService.this::showLauncher, 300);
+                }
+                lastDisplayState = state;
+            }
+        }, handler);
+
+        if (lastDisplayState == Display.STATE_ON) {
+            runRoot("wm dismiss-keyguard", false);
+        }
         showLauncher();
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
 
     private Notification buildNotification() {
@@ -192,14 +227,14 @@ public class LauncherService extends Service {
         TextView b = new TextView(coverCtx);
         b.setText(text);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(0xCC1F2937);
         b.setBackground(bg);
-        int s = dp(30);
+        int s = dp(42);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
         lp.setMargins(dp(2), dp(2), dp(2), dp(2));
         b.setLayoutParams(lp);
@@ -240,7 +275,7 @@ public class LauncherService extends Service {
         refreshApps();
         grid.removeAllViews();
         int count = entries.size();
-        int iconSize = dp(46);
+        int iconSize = dp(52);
         for (int i = 0; i < count; i += COLS) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -264,11 +299,11 @@ public class LauncherService extends Service {
                     TextView tv = new TextView(coverCtx);
                     tv.setText(e.label);
                     tv.setTextColor(Color.parseColor("#E6EDF3"));
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                     tv.setGravity(Gravity.CENTER);
                     tv.setSingleLine(true);
                     tv.setEllipsize(TextUtils.TruncateAt.END);
-                    tv.setMaxWidth(dp(88));
+                    tv.setMaxWidth(dp(116));
                     tv.setPadding(0, dp(2), 0, 0);
 
                     item.addView(iv);
