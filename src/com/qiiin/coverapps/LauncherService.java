@@ -240,7 +240,6 @@ public class LauncherService extends AccessibilityService {
                 int state = d.getState();
                 if (state == Display.STATE_ON && lastDisplayState != Display.STATE_ON) {
                     runRoot("wm dismiss-keyguard", false);
-                    handler.postDelayed(LauncherService.this::showLauncher, 300);
                 }
                 lastDisplayState = state;
             }
