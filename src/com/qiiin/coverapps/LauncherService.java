@@ -112,7 +112,7 @@ public class LauncherService extends AccessibilityService {
             final WindowManager w0 = (WindowManager) c0.getSystemService(
                     Context.WINDOW_SERVICE);
             final View probe = new View(c0);
-            WindowManager.LayoutParams lp0 = new WindowManager.LayoutParams(
+            final WindowManager.LayoutParams lp0 = new WindowManager.LayoutParams(
                     1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
@@ -121,7 +121,7 @@ public class LauncherService extends AccessibilityService {
                     new View.OnAttachStateChangeListener() {
                         @Override
                         public void onViewAttachedToWindow(View v) {
-                            final IBinder token = v.getWindowToken();
+                            final IBinder token = lp0.token;
                             Log.d(TAG, "overlayToken=" + token);
                             handler.post(() -> {
                                 initOverlay(token);
