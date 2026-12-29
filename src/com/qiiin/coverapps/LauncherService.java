@@ -95,8 +95,11 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "no cover display");
             return;
         }
-        coverCtx = createWindowContext(cover,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+        coverCtx = createWindowContext(
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null)
+                .createDisplayContext(cover);
+        Log.d(TAG, "ctx=" + coverCtx.getClass().getName()
+                + " disp=" + coverCtx.getDisplayId());
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
 
