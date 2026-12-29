@@ -62,7 +62,6 @@ public class LauncherService extends AccessibilityService {
     private int lastDisplayState = Display.STATE_UNKNOWN;
     private DisplayManager dm;
     private DisplayManager.DisplayListener displayListener;
-    private IBinder overlayToken;
     private final List<Entry> entries = new ArrayList<>();
 
     private static class Entry {
@@ -103,58 +102,22 @@ public class LauncherService extends AccessibilityService {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(1, buildNotification());
 
-        // Display 1 tidak dapat token overlay accessibility dari sistem (tak ada di
-        // DisplayManager.getDisplays()), jadi pakai token overlay display 0.
-        try {
-            Context c0 = createDisplayContext(dm.getDisplay(0))
-                    .createWindowContext(
-                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
-            final WindowManager w0 = (WindowManager) c0.getSystemService(
-                    Context.WINDOW_SERVICE);
-            final View probe = new View(c0);
-            final WindowManager.LayoutParams lp0 = new WindowManager.LayoutParams(
-                    1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSPARENT);
-            probe.addOnAttachStateChangeListener(
-                    new View.OnAttachStateChangeListener() {
-                        @Override
-                        public void onViewAttachedToWindow(View v) {
-                            final IBinder token = lp0.token;
-                            Log.d(TAG, "overlayToken=" + token);
-                            handler.post(() -> {
-                                initOverlay(token);
-                                try { w0.removeView(probe); } catch (Exception ignored) { }
-                            });
-                        }
-
-                        @Override
-                        public void onViewDetachedFromWindow(View v) { }
-                    });
-            w0.addView(probe, lp0);
-        } catch (Throwable t) {
-            Log.e(TAG, "probe fail", t);
-        }
-    }
-
-    private void initOverlay(IBinder token) {
-        if (launcher != null) return;
-        overlayToken = token;
         buildLauncher();
         buildNav();
 
+        // TYPE_PRESENTATION (2037): tidak butuh token overlay, ada di atas activity
+        // (termasuk Settings) dan tidak disembunyikan flag hide-non-system-overlay.
+        final int overlayType = 2037;
         launcherLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                overlayType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT);
         launcherLp.gravity = Gravity.TOP | Gravity.START;
-        launcherLp.token = overlayToken;
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             launcherLp.setFitInsetsTypes(0);
             launcherLp.setFitInsetsSides(0);
@@ -165,7 +128,7 @@ public class LauncherService extends AccessibilityService {
         navLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                overlayType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -173,7 +136,6 @@ public class LauncherService extends AccessibilityService {
         navLp.gravity = Gravity.BOTTOM | Gravity.START;
         navLp.x = dp(4);
         navLp.y = dp(4);
-        navLp.token = overlayToken;
 
         Display initial = dm.getDisplay(displayId);
         lastDisplayState = initial == null ? Display.STATE_UNKNOWN : initial.getState();
