@@ -1028,7 +1028,12 @@ public class LauncherService extends AccessibilityService {
             String dump = rootOut("appops set --uid " + getPackageName()
                     + " GET_USAGE_STATS allow; dumpsys activity recents");
             List<Entry> items = parseRecents(dump);
-            if (items.isEmpty()) items = usageRecents();
+            // Fallback UsageStats mung nek dumpsys pancen ora kebaca.
+            // Nek parse kosong amarga wis dihapus, aja diisi maneh saka
+            // UsageStats (lastTimeUsed keanyari pas force-stop).
+            if (items.isEmpty() && (dump == null || !dump.contains("* Recent #"))) {
+                items = usageRecents();
+            }
             Log.d(TAG, "recents=" + items.size());
             final List<Entry> result = items;
             handler.post(() -> { if (gen == recentsGen) renderRecents(result); });
@@ -1226,6 +1231,14 @@ public class LauncherService extends AccessibilityService {
                 cmd.append("am force-stop ").append(pkg).append("; ");
             }
             String out = pkgs.isEmpty() ? "ora ana package" : rootOut(cmd.toString());
+            // Anyari wektu hapus sakwise force-stop rampung, ben
+            // lastTimeUsed sing keanyari pas app mandheg tetep kesaring.
+            recentsClearedAt = System.currentTimeMillis();
+            recentsClearedUptime = SystemClock.uptimeMillis();
+            getSharedPreferences("coverapps", MODE_PRIVATE).edit()
+                    .putLong("recentsClearedAt", recentsClearedAt)
+                    .putLong("recentsClearedUptime", recentsClearedUptime)
+                    .apply();
             Log.d(TAG, "clearRecents pkgs=" + pkgs.size() + " out=" + out);
             handler.post(() -> {
                 if (gen == recentsGen) renderRecents(new ArrayList<Entry>());
