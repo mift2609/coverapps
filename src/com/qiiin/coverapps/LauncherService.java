@@ -62,6 +62,7 @@ public class LauncherService extends AccessibilityService {
     private int lastDisplayState = Display.STATE_UNKNOWN;
     private DisplayManager dm;
     private DisplayManager.DisplayListener displayListener;
+    private IBinder overlayToken;
     private final List<Entry> entries = new ArrayList<>();
 
     private static class Entry {
@@ -95,11 +96,9 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "no cover display");
             return;
         }
-        coverCtx = createDisplayContext(cover).createWindowContext(
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
-        Log.d(TAG, "ctx=" + coverCtx.getClass().getName()
-                + " disp=" + (coverCtx.getDisplay() == null ? -1
-                        : coverCtx.getDisplay().getDisplayId()));
+        coverCtx = createDisplayContext(cover);
+        wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
+        density = coverCtx.getResources().getDisplayMetrics().density;
         try {
             Context c0 = createDisplayContext(dm.getDisplay(0))
                     .createWindowContext(
@@ -113,13 +112,11 @@ public class LauncherService extends AccessibilityService {
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSPARENT);
             w0.addView(probe, lp0);
+            overlayToken = probe.getWindowToken();
             w0.removeView(probe);
-            Log.d(TAG, "d0 overlay OK");
+            Log.d(TAG, "overlayToken=" + overlayToken);
         } catch (Throwable t) {
-            Log.d(TAG, "d0 overlay fail: " + t);
-        }
-        for (Display d : dm.getDisplays()) {
-            Log.d(TAG, "disp " + d.getDisplayId() + " state=" + d.getState());
+            Log.d(TAG, "probe fail: " + t);
         }
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         density = coverCtx.getResources().getDisplayMetrics().density;
@@ -140,6 +137,7 @@ public class LauncherService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
                 PixelFormat.TRANSLUCENT);
         launcherLp.gravity = Gravity.TOP | Gravity.START;
+        launcherLp.token = overlayToken;
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             launcherLp.setFitInsetsTypes(0);
             launcherLp.setFitInsetsSides(0);
@@ -158,6 +156,7 @@ public class LauncherService extends AccessibilityService {
         navLp.gravity = Gravity.BOTTOM | Gravity.START;
         navLp.x = dp(4);
         navLp.y = dp(4);
+        navLp.token = overlayToken;
 
         Display initial = dm.getDisplay(displayId);
         lastDisplayState = initial == null ? Display.STATE_UNKNOWN : initial.getState();
