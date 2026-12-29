@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -20,6 +21,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
@@ -104,6 +106,7 @@ public class LauncherService extends AccessibilityService {
     private LinearLayout recentsList;
     private volatile int recentsGen;
     private volatile long recentsClearedAt;
+    private volatile long recentsClearedUptime;
     private TextView btnWifi;
     private TextView btnData;
     private TextView btnAir;
@@ -142,6 +145,9 @@ public class LauncherService extends AccessibilityService {
     @Override
     public void onServiceConnected() {
         if (launcher != null) return;
+        SharedPreferences prefs = getSharedPreferences("coverapps", MODE_PRIVATE);
+        recentsClearedAt = prefs.getLong("recentsClearedAt", 0);
+        recentsClearedUptime = prefs.getLong("recentsClearedUptime", 0);
         displayId = COVER_DISPLAY_ID;
 
         dm = getSystemService(DisplayManager.class);
@@ -1044,18 +1050,43 @@ public class LauncherService extends AccessibilityService {
         return null;
     }
 
+    private boolean isProtectedPkg(String pkg) {
+        return pkg.equals(getPackageName())
+                || pkg.equals("com.sec.android.app.launcher")
+                || pkg.equals("com.android.systemui");
+    }
+
+    // Package + lastActiveTime (uptime ms) saben task saka dumpsys activity recents.
+    private List<String[]> recentTasks(String dump) {
+        List<String[]> tasks = new ArrayList<>();
+        if (dump == null) return tasks;
+        Pattern head = Pattern.compile(
+                "\\* Recent #\\d+: Task\\{[^}]*?(?:A=\\d+:|I=)([a-zA-Z][\\w]*(?:\\.[a-zA-Z][\\w]*)+)");
+        Pattern active = Pattern.compile("lastActiveTime=(\\d+)");
+        String[] blocks = dump.split("(?=\\* Recent #)");
+        for (String block : blocks) {
+            Matcher hm = head.matcher(block);
+            if (!hm.find()) continue;
+            Matcher am = active.matcher(block);
+            long lastActive = am.find() ? Long.parseLong(am.group(1)) : 0;
+            tasks.add(new String[]{hm.group(1), String.valueOf(lastActive)});
+        }
+        return tasks;
+    }
+
     private List<Entry> parseRecents(String dump) {
         List<Entry> items = new ArrayList<>();
         List<String> seen = new ArrayList<>();
-        Pattern comp = Pattern.compile(
-                "([a-zA-Z][\\w]*(?:\\.[a-zA-Z][\\w]*)+)/([\\w.$]+)");
-        Matcher m = comp.matcher(dump == null ? "" : dump);
-        while (m.find() && items.size() < 12) {
-            String pkg = m.group(1);
-            if (seen.contains(pkg)) continue;
-            if (pkg.equals(getPackageName())
-                    || pkg.equals("com.sec.android.app.launcher")
-                    || pkg.equals("com.android.systemui")) continue;
+        // Sakwise reboot uptime reset, filter uptime lawas ora valid maneh
+        // (task lawas wis ilang dhewe sakwise reboot).
+        long clearedUptime = recentsClearedUptime;
+        if (clearedUptime > SystemClock.uptimeMillis()) clearedUptime = 0;
+        for (String[] task : recentTasks(dump)) {
+            if (items.size() >= 12) break;
+            String pkg = task[0];
+            long lastActive = Long.parseLong(task[1]);
+            if (seen.contains(pkg) || isProtectedPkg(pkg)) continue;
+            if (clearedUptime > 0 && lastActive <= clearedUptime) continue;
             Entry e = entryForPackage(pkg);
             if (e == null) continue;
             seen.add(pkg);
@@ -1161,7 +1192,16 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void clearRecents() {
+        // Android iki ora ana perintah remove task (am task remove = unknown
+        // command), dadi: force-stop package recent + simpen wektu hapus
+        // permanen ben daftar dumpsys lan UsageStats kesaring. App sing
+        // dibukak maneh sakwise wektu hapus tetep muncul maneh.
         recentsClearedAt = System.currentTimeMillis();
+        recentsClearedUptime = SystemClock.uptimeMillis();
+        getSharedPreferences("coverapps", MODE_PRIVATE).edit()
+                .putLong("recentsClearedAt", recentsClearedAt)
+                .putLong("recentsClearedUptime", recentsClearedUptime)
+                .apply();
         final int gen = ++recentsGen;
         if (recentsList != null) {
             recentsList.removeAllViews();
@@ -1174,17 +1214,19 @@ public class LauncherService extends AccessibilityService {
         }
         new Thread(() -> {
             String dump = rootOut("dumpsys activity recents");
-            List<String> ids = new ArrayList<>();
-            Matcher m = Pattern.compile("taskId=(\\d+)").matcher(dump == null ? "" : dump);
-            while (m.find()) {
-                if (!ids.contains(m.group(1))) ids.add(m.group(1));
+            List<String> pkgs = new ArrayList<>();
+            for (String[] task : recentTasks(dump)) {
+                String pkg = task[0];
+                if (pkgs.contains(pkg) || isProtectedPkg(pkg)) continue;
+                if (!pkg.matches("[a-zA-Z][\\w]*(\\.[a-zA-Z][\\w]*)+")) continue;
+                pkgs.add(pkg);
             }
             StringBuilder cmd = new StringBuilder();
-            for (String id : ids) {
-                cmd.append("am task remove ").append(id).append("; ");
+            for (String pkg : pkgs) {
+                cmd.append("am force-stop ").append(pkg).append("; ");
             }
-            String out = ids.isEmpty() ? "ora ana task" : rootOut(cmd.toString());
-            Log.d(TAG, "clearRecents tasks=" + ids.size() + " out=" + out);
+            String out = pkgs.isEmpty() ? "ora ana package" : rootOut(cmd.toString());
+            Log.d(TAG, "clearRecents pkgs=" + pkgs.size() + " out=" + out);
             handler.post(() -> {
                 if (gen == recentsGen) renderRecents(new ArrayList<Entry>());
             });
