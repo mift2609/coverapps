@@ -794,7 +794,7 @@ public class LauncherService extends AccessibilityService {
             section = de > ds ? dump.substring(ds, de) : dump.substring(ds);
         }
         java.util.regex.Matcher tm = Pattern
-                .compile("topResumedActivity=ActivityRecord\{[^}]*u0 (\S+)")
+                .compile("topResumedActivity=ActivityRecord\\{[^}]*u0 (\\S+)")
                 .matcher(section);
         String top = tm.find() ? tm.group(1) : "";
         if (top.isEmpty() || top.startsWith("com.android.systemui")
