@@ -296,21 +296,6 @@ public class LauncherService extends AccessibilityService {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(1, buildNotification());
 
-        orientListener = new OrientationEventListener(this) {
-            @Override public void onOrientationChanged(int degrees) {
-                if (!appMode || degrees == ORIENTATION_UNKNOWN) return;
-                int lock = (degrees > 45 && degrees < 135)
-                        || (degrees > 225 && degrees < 315) ? 1 : 0;
-                if (lock != lastAutoLock) {
-                    lastAutoLock = lock;
-                    Log.d(TAG, "auto rotation degrees=" + degrees + " lock=" + lock);
-                    runRoot("wm fixed-to-user-rotation -d " + displayId
-                            + " enabled; wm user-rotation -d " + displayId
-                            + " lock " + lock, false);
-                }
-            }
-        };
-        if (orientListener.canDetectOrientation()) orientListener.enable();
         buildLauncher();
         buildNav();
         buildStatusBar();
@@ -2115,8 +2100,10 @@ public class LauncherService extends AccessibilityService {
         // stabilizeAppOrientation() kunci ke orientasi app; kalau user kembali
         // ke launcher, showLauncher() lagi kunci ke homePortrait.
         orientationRetries = 0;
-        lastAutoLock = -1;
-        runRoot("am start --display " + displayId
+        runRoot("wm set-ignore-orientation-request -d " + displayId
+                + " true; wm fixed-to-user-rotation -d " + displayId
+                + " enabled; wm user-rotation -d " + displayId
+                + " lock 0; am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
         handler.postDelayed(() -> { if (pendingPackage != null) { pendingPackage = null; hideLauncher(); } }, 2500);
         handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_SETTLE_MS);
