@@ -222,7 +222,6 @@ public class LauncherService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        navLp.y = -dp(4);
 
         navEdgeLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -605,7 +604,7 @@ public class LauncherService extends AccessibilityService {
         nav = new SwipeDownNavLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(6), dp(2), dp(6), dp(2));
+        nav.setPadding(dp(6), dp(2), dp(6), dp(6));
 
         TextView home = makeButton("\u2302");
         home.setContentDescription("Beranda");
@@ -779,7 +778,10 @@ public class LauncherService extends AccessibilityService {
         LinearLayout icons = new LinearLayout(coverCtx);
         icons.setOrientation(LinearLayout.HORIZONTAL);
         icons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        statusBar.addView(icons, new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout.LayoutParams iconsLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        iconsLp.gravity = Gravity.CENTER_VERTICAL;
+        statusBar.addView(icons, iconsLp);
 
         tvWifi = makeStatusIcon("WiFi");
         tvData = makeStatusIcon("Data");
