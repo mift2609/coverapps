@@ -797,9 +797,9 @@ public class LauncherService extends AccessibilityService {
                 .compile("topResumedActivity=ActivityRecord\\{[^}]*u0 (\\S+)")
                 .matcher(section);
         String top = tm.find() ? tm.group(1) : "";
-        if (top.isEmpty() || top.startsWith("com.android.systemui")
-                || top.startsWith("com.sec.android.app.launcher")
-                || top.startsWith(getPackageName())) {
+        String lastPkg = lastComponent.contains("/")
+                ? lastComponent.substring(0, lastComponent.indexOf("/")) : "";
+        if (top.isEmpty() || !top.startsWith(lastPkg)) {
             showLauncher();
         }
     }
