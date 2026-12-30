@@ -34,6 +34,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -175,19 +177,41 @@ public class LauncherService extends AccessibilityService {
     };
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null) return;
-        CharSequence p = event.getPackageName();
-        CharSequence c = event.getClassName();
-        String pkg = p == null ? "" : p.toString();
-        String cls = c == null ? "" : c.toString();
-        boolean sensitive = cls.contains("GrantPermissionsActivity")
-                || pkg.endsWith("permissioncontroller");
-        if (sensitive) {
+    public void onAccessibilityEvent(AccessibilityEvent event) { }
+
+    private final Runnable dialogWatcher = new Runnable() {
+        @Override
+        public void run() {
+            checkPermissionDialog();
+            handler.postDelayed(this, 400);
+        }
+    };
+
+    private void checkPermissionDialog() {
+        if (wm == null) return;
+        boolean showing = false;
+        try {
+            List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (AccessibilityWindowInfo w : wins) {
+                    if (w == null) continue;
+                    if (android.os.Build.VERSION.SDK_INT >= 33
+                            && w.getDisplayId() != displayId) continue;
+                    AccessibilityNodeInfo root = w.getRoot();
+                    if (root == null) continue;
+                    CharSequence p = root.getPackageName();
+                    if (p != null && p.toString().contains("permissioncontroller")) {
+                        showing = true;
+                        break;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "check dialog failed", e);
+        }
+        if (showing) {
             hideOverlaysForDialog();
-        } else if (overlaysHiddenForDialog
-                && (!pkg.equals("com.android.systemui")
-                        || cls.contains("SubHomeActivity"))) {
+        } else {
             restoreOverlaysAfterDialog();
         }
     }
@@ -198,6 +222,8 @@ public class LauncherService extends AccessibilityService {
         if (overlaysHiddenForDialog || wm == null) return;
         overlaysHiddenForDialog = true;
         handler.removeCallbacks(hideNavRunnable);
+        hidePanel();
+        hideRecents();
         if (statusAdded) {
             try { wm.removeView(statusBar); } catch (Exception ignored) { }
             statusAdded = false;
@@ -250,7 +276,7 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "no cover display");
             return;
         }
-        coverCtx = overlayContext(cover);
+        coverCtx = createDisplayContext(cover);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         refreshOrientation(cover);
         lastRotation = cover.getRotation();
@@ -271,7 +297,7 @@ public class LauncherService extends AccessibilityService {
 
         // TYPE_PRESENTATION (2037): tidak butuh token overlay, ada di atas activity
         // (termasuk Settings) dan tidak disembunyikan flag hide-non-system-overlay.
-        final int overlayType = 2032;
+        final int overlayType = 2037;
         launcherLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -427,6 +453,7 @@ public class LauncherService extends AccessibilityService {
         }
         updateClock();
         handler.post(tick);
+        handler.post(dialogWatcher);
         showLauncher();
     }
 
@@ -543,18 +570,6 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
-    private Context overlayContext(Display d) {
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            try {
-                return createDisplayContext(d).createWindowContext(
-                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
-            } catch (Exception e) {
-                Log.e(TAG, "window context failed", e);
-            }
-        }
-        return createDisplayContext(d);
-    }
-
     private void rebuildForRotation(Display d) {
         if (wm == null) return;
         boolean wasAppMode = appMode;
@@ -579,7 +594,7 @@ public class LauncherService extends AccessibilityService {
         launcherAdded = navAdded = navEdgeAdded = false;
         statusAdded = panelAdded = recentsAdded = false;
         handler.removeCallbacks(hideNavRunnable);
-        coverCtx = overlayContext(d);
+        coverCtx = createDisplayContext(d);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         refreshOrientation(d);
         gridBuilt = false;
