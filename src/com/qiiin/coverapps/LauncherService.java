@@ -1055,10 +1055,10 @@ public class LauncherService extends AccessibilityService {
         iconsLp.gravity = Gravity.CENTER_VERTICAL;
         statusBar.addView(icons, iconsLp);
 
-        tvWifi = makeStatusIcon("\uD83D\uDCF6");
-        tvData = makeStatusIcon("\uD83D\uDCF1");
+        tvWifi = makeStatusIcon("\u224B");
+        tvData = makeStatusIcon("\u2582\u2584\u2586");
         tvAir = makeStatusIcon("\u2708");
-        tvBt = makeStatusIcon("\uD83D\uDD35");
+        tvBt = makeStatusIcon("\u16D2");
         icons.addView(tvWifi);
         icons.addView(tvData);
         icons.addView(tvAir);
