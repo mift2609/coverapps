@@ -181,6 +181,7 @@ public class LauncherService extends AccessibilityService {
         CharSequence c = event.getClassName();
         String pkg = p == null ? "" : p.toString();
         String cls = c == null ? "" : c.toString();
+        Log.d(TAG, "a11y pkg=" + pkg + " cls=" + cls + " disp=" + event.getDisplayId());
         boolean sensitive = cls.contains("GrantPermissionsActivity")
                 || pkg.endsWith("permissioncontroller");
         if (sensitive) {
@@ -196,6 +197,7 @@ public class LauncherService extends AccessibilityService {
     // lan tombol Izinkan diblokir filterTouchesWhenObscured Android.
     private void hideOverlaysForDialog() {
         if (overlaysHiddenForDialog || wm == null) return;
+        Log.d(TAG, "hideOverlaysForDialog");
         overlaysHiddenForDialog = true;
         handler.removeCallbacks(hideNavRunnable);
         if (statusAdded) {
@@ -214,6 +216,7 @@ public class LauncherService extends AccessibilityService {
 
     private void restoreOverlaysAfterDialog() {
         if (!overlaysHiddenForDialog) return;
+        Log.d(TAG, "restoreOverlaysAfterDialog");
         overlaysHiddenForDialog = false;
         if (appMode) {
             raiseStatus();
