@@ -2097,9 +2097,9 @@ public class LauncherService extends AccessibilityService {
         // stabilizeAppOrientation() kunci ke orientasi app; kalau user kembali
         // ke launcher, showLauncher() lagi kunci ke homePortrait.
         orientationRetries = 0;
-        runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
-                + "wm user-rotation -d " + displayId + " free; "
-                + "settings put system accelerometer_rotation 1; "
+        runRoot("wm fixed-to-user-rotation -d " + displayId + " enabled; "
+                + "wm user-rotation -d " + displayId + " lock "
+                + (desiredPortrait(ai) ? "1" : "0") + "; "
                 + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
         handler.postDelayed(() -> { if (pendingPackage != null) { pendingPackage = null; hideLauncher(); } }, 2500);
@@ -2107,6 +2107,8 @@ public class LauncherService extends AccessibilityService {
     }
 
     private boolean desiredPortrait(ActivityInfo ai) {
+        if (ai.packageName.equals("org.zwanoo.android.speedtest")) return false;
+        if (ai.packageName.equals("com.arlosoft.macrodroid")) return true;
         switch (ai.screenOrientation) {
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
@@ -2119,7 +2121,7 @@ public class LauncherService extends AccessibilityService {
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE:
                 return false;
             default:
-                return homePortrait;
+                return false;
         }
     }
 
