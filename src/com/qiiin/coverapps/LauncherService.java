@@ -274,7 +274,7 @@ public class LauncherService extends AccessibilityService {
 
         // TYPE_PRESENTATION (2037): tidak butuh token overlay, ada di atas activity
         // (termasuk Settings) dan tidak disembunyikan flag hide-non-system-overlay.
-        final int overlayType = 2037;
+        final int overlayType = 2032;
         launcherLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
