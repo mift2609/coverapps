@@ -181,7 +181,6 @@ public class LauncherService extends AccessibilityService {
         CharSequence c = event.getClassName();
         String pkg = p == null ? "" : p.toString();
         String cls = c == null ? "" : c.toString();
-        Log.d(TAG, "a11y pkg=" + pkg + " cls=" + cls + " disp=" + event.getDisplayId());
         boolean sensitive = cls.contains("GrantPermissionsActivity")
                 || pkg.endsWith("permissioncontroller");
         if (sensitive) {
@@ -197,7 +196,6 @@ public class LauncherService extends AccessibilityService {
     // lan tombol Izinkan diblokir filterTouchesWhenObscured Android.
     private void hideOverlaysForDialog() {
         if (overlaysHiddenForDialog || wm == null) return;
-        Log.d(TAG, "hideOverlaysForDialog");
         overlaysHiddenForDialog = true;
         handler.removeCallbacks(hideNavRunnable);
         if (statusAdded) {
@@ -216,7 +214,6 @@ public class LauncherService extends AccessibilityService {
 
     private void restoreOverlaysAfterDialog() {
         if (!overlaysHiddenForDialog) return;
-        Log.d(TAG, "restoreOverlaysAfterDialog");
         overlaysHiddenForDialog = false;
         if (appMode) {
             raiseStatus();
@@ -253,7 +250,7 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "no cover display");
             return;
         }
-        coverCtx = createDisplayContext(cover);
+        coverCtx = overlayContext(cover);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         refreshOrientation(cover);
         lastRotation = cover.getRotation();
@@ -546,6 +543,18 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    private Context overlayContext(Display d) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try {
+                return createWindowContext(d,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
+            } catch (Exception e) {
+                Log.e(TAG, "window context failed", e);
+            }
+        }
+        return createDisplayContext(d);
+    }
+
     private void rebuildForRotation(Display d) {
         if (wm == null) return;
         boolean wasAppMode = appMode;
@@ -570,7 +579,7 @@ public class LauncherService extends AccessibilityService {
         launcherAdded = navAdded = navEdgeAdded = false;
         statusAdded = panelAdded = recentsAdded = false;
         handler.removeCallbacks(hideNavRunnable);
-        coverCtx = createDisplayContext(d);
+        coverCtx = overlayContext(d);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         refreshOrientation(d);
         gridBuilt = false;
