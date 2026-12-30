@@ -790,8 +790,7 @@ public class LauncherService extends AccessibilityService {
         String section = dump;
         int ds = dump.indexOf("Display #1");
         if (ds >= 0) {
-            int de = dump.indexOf("
-Display #", ds + 1);
+            int de = dump.indexOf("\nDisplay #", ds + 1);
             section = de > ds ? dump.substring(ds, de) : dump.substring(ds);
         }
         java.util.regex.Matcher tm = Pattern
