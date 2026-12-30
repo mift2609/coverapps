@@ -77,6 +77,7 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams navEdgeLp;
     private boolean navEdgeAdded = false;
     private boolean appMode = false;
+    private boolean overlaysHiddenForDialog = false;
     private String lastComponent;
     private LinearLayout headerView;
     private ScrollView launcherScroll;
@@ -160,7 +161,54 @@ public class LauncherService extends AccessibilityService {
     };
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) { }
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null) return;
+        CharSequence p = event.getPackageName();
+        CharSequence c = event.getClassName();
+        String pkg = p == null ? "" : p.toString();
+        String cls = c == null ? "" : c.toString();
+        boolean sensitive = cls.contains("GrantPermissionsActivity")
+                || pkg.endsWith("permissioncontroller");
+        if (sensitive) {
+            hideOverlaysForDialog();
+        } else if (overlaysHiddenForDialog
+                && (!pkg.equals("com.android.systemui")
+                        || cls.contains("SubHomeActivity"))) {
+            restoreOverlaysAfterDialog();
+        }
+    }
+
+    // Overlay kita (status bar / nav) bikin dialog izin dianggap "obscured"
+    // lan tombol Izinkan diblokir filterTouchesWhenObscured Android.
+    private void hideOverlaysForDialog() {
+        if (overlaysHiddenForDialog || wm == null) return;
+        overlaysHiddenForDialog = true;
+        handler.removeCallbacks(hideNavRunnable);
+        if (statusAdded) {
+            try { wm.removeView(statusBar); } catch (Exception ignored) { }
+            statusAdded = false;
+        }
+        if (navAdded) {
+            try { wm.removeView(nav); } catch (Exception ignored) { }
+            navAdded = false;
+        }
+        if (navEdgeAdded) {
+            try { wm.removeView(navEdge); } catch (Exception ignored) { }
+            navEdgeAdded = false;
+        }
+    }
+
+    private void restoreOverlaysAfterDialog() {
+        if (!overlaysHiddenForDialog) return;
+        overlaysHiddenForDialog = false;
+        if (appMode) {
+            raiseStatus();
+            hideNavButtons();
+        } else {
+            raiseStatus();
+            showNavButtons();
+        }
+    }
 
     @Override
     public void onInterrupt() { }
@@ -683,7 +731,7 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void showNavButtons() {
-        if (nav == null) return;
+        if (nav == null || overlaysHiddenForDialog) return;
         hideNavEdge();
         // Copot + pasang maneh ben nav mesthi nang nduwur launcher;
         // yen ora, overlay launcher sing dipasang maneh nutupi nav pill.
@@ -706,6 +754,7 @@ public class LauncherService extends AccessibilityService {
             try { wm.removeView(nav); } catch (Exception ignored) { }
             navAdded = false;
         }
+        if (overlaysHiddenForDialog) return;
         if (navEdge != null && !navEdgeAdded && wm != null) {
             try {
                 wm.addView(navEdge, navEdgeLp);
@@ -1726,7 +1775,7 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void raiseStatus() {
-        if (statusBar == null) return;
+        if (statusBar == null || overlaysHiddenForDialog) return;
         if (statusAdded) {
             try { wm.removeView(statusBar); } catch (Exception ignored) { }
             statusAdded = false;
