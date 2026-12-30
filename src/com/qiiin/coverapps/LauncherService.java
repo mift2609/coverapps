@@ -57,7 +57,7 @@ import java.util.regex.Pattern;
 public class LauncherService extends AccessibilityService {
     private static final String TAG = "CoverApps";
     private static final String CHANNEL = "coverapps";
-    private static final int COLS = 3;
+    private static final int COLS = 4;
     private static final int COVER_DISPLAY_ID = 1;
 
     private int displayId = COVER_DISPLAY_ID;
