@@ -789,7 +789,7 @@ public class LauncherService extends AccessibilityService {
     private void showTransitionCover(long ms) {
         if (transitionCover == null) {
             transitionCover = new FrameLayout(coverCtx);
-            transitionCover.setBackgroundColor(0xFF0B1220);
+            transitionCover.setBackgroundColor(0xFF000000);
         }
         if (!transitionAdded) {
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -847,7 +847,7 @@ public class LauncherService extends AccessibilityService {
 
         TextView home = makeButton("Home");
         home.setContentDescription("Beranda");
-        home.setOnClickListener(v -> { showTransitionCover(700); showLauncher(); });
+        home.setOnClickListener(v -> { showTransitionCover(450); showLauncher(); });
 
         TextView recent = makeButton("Terakhir");
         recent.setContentDescription("Aplikasi terakhir");
@@ -868,7 +868,7 @@ public class LauncherService extends AccessibilityService {
                 hideRecents();
                 return;
             }
-            showTransitionCover(700);
+            showTransitionCover(450);
             performGlobalAction(GLOBAL_ACTION_BACK);
             handler.postDelayed(this::checkBackToHome, 700);
         });
@@ -2086,7 +2086,7 @@ public class LauncherService extends AccessibilityService {
         hidePanel();
         hideRecents();
         appMode = true;
-        showTransitionCover(1200);
+        showTransitionCover(900);
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
             launcherAdded = false;
@@ -2099,7 +2099,7 @@ public class LauncherService extends AccessibilityService {
         hidePanel();
         hideRecents();
         appMode = true;
-        showTransitionCover(1200);
+        showTransitionCover(900);
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
         homePortrait = portrait;
