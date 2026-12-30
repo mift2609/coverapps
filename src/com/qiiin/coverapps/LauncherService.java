@@ -2097,9 +2097,9 @@ public class LauncherService extends AccessibilityService {
         // stabilizeAppOrientation() kunci ke orientasi app; kalau user kembali
         // ke launcher, showLauncher() lagi kunci ke homePortrait.
         orientationRetries = 0;
-        runRoot("wm fixed-to-user-rotation -d " + displayId + " enabled; "
-                + "wm user-rotation -d " + displayId + " lock "
-                + (desiredPortrait(ai) ? "1" : "0") + "; "
+        runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
+                + "wm user-rotation -d " + displayId + " free; "
+                + "settings put system accelerometer_rotation 1; "
                 + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
         handler.postDelayed(() -> { if (pendingPackage != null) { pendingPackage = null; hideLauncher(); } }, 2500);
@@ -2163,12 +2163,7 @@ public class LauncherService extends AccessibilityService {
             int maxD = Math.max(dw, dh), minD = Math.min(dw, dh);
             fills = aw >= maxD - 8 && ah >= minD - 8;
         }
-        boolean wantPortrait = desiredPortrait(ai);
-        runRoot("wm fixed-to-user-rotation -d " + displayId
-                + " enabled; wm user-rotation -d " + displayId
-                + " lock " + (wantPortrait ? "1" : "0"), false);
-        Log.d(TAG, "stabilize " + ai.packageName + " portrait=" + wantPortrait
-                + " fills=" + fills);
+        Log.d(TAG, "stabilize " + ai.packageName + " free rotation fills=" + fills);
     }
 
     private String rootOut(String cmd) {
