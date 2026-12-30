@@ -2057,10 +2057,29 @@ public class LauncherService extends AccessibilityService {
         // stabilizeAppOrientation() kunci ke orientasi app; kalau user kembali
         // ke launcher, showLauncher() lagi kunci ke homePortrait.
         orientationRetries = 0;
-        runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
+        runRoot("wm fixed-to-user-rotation -d " + displayId + " enabled; "
+                + "wm user-rotation -d " + displayId + " lock "
+                + (desiredPortrait(ai) ? "1" : "0") + "; "
                 + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
         handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_SETTLE_MS);
+    }
+
+    private boolean desiredPortrait(ActivityInfo ai) {
+        switch (ai.screenOrientation) {
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
+                return true;
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE:
+                return false;
+            default:
+                return homePortrait;
+        }
     }
 
     private void stabilizeAppOrientation(ActivityInfo ai) {
@@ -2103,17 +2122,12 @@ public class LauncherService extends AccessibilityService {
             int maxD = Math.max(dw, dh), minD = Math.min(dw, dh);
             fills = aw >= maxD - 8 && ah >= minD - 8;
         }
-        if (fills) {
-            int rot = d.getRotation();
-            boolean portrait = rot == android.view.Surface.ROTATION_90
-                    || rot == android.view.Surface.ROTATION_270;
-            runRoot("wm fixed-to-user-rotation -d " + displayId
-                    + " enabled; wm user-rotation -d " + displayId
-                    + " lock " + (portrait ? "1" : "0"), false);
-            Log.d(TAG, "stabilize " + ai.packageName + " rot=" + rot + " fills=true");
-        } else {
-            Log.d(TAG, "stabilize " + ai.packageName + " letterboxed, biarkan rotation unlocked");
-        }
+        boolean wantPortrait = desiredPortrait(ai);
+        runRoot("wm fixed-to-user-rotation -d " + displayId
+                + " enabled; wm user-rotation -d " + displayId
+                + " lock " + (wantPortrait ? "1" : "0"), false);
+        Log.d(TAG, "stabilize " + ai.packageName + " portrait=" + wantPortrait
+                + " fills=" + fills);
     }
 
     private String rootOut(String cmd) {
