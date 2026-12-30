@@ -985,14 +985,14 @@ public class LauncherService extends AccessibilityService {
     private TextView makeButton(String text) {
         TextView b = new TextView(coverCtx);
         b.setText(text);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setTextColor(0xFF333333);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
         b.setSingleLine(true);
         GradientDrawable nbg = new GradientDrawable();
         nbg.setCornerRadius(dp(14));
-        nbg.setColor(0x55334155);
+        nbg.setColor(0x00000000);
         b.setBackground(nbg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
@@ -1076,8 +1076,8 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void compactClose(TextView b) {
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setTextColor(0xFF333333);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(6), dp(12), dp(6));
         b.setMinHeight(dp(34));
@@ -2145,7 +2145,7 @@ public class LauncherService extends AccessibilityService {
             showNavButtons();
             return;
         }
-        if (headerView != null) headerView.setVisibility(View.VISIBLE);
+        if (headerView != null) headerView.setVisibility(View.GONE);
         try {
             wm.addView(launcher, launcherLp);
             launcherAdded = true;
