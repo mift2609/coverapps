@@ -747,11 +747,6 @@ public class LauncherService extends AccessibilityService {
         drawerTitle.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         drawerHead.addView(drawerTitle);
-        TextView drawerClose = new TextView(coverCtx);
-        drawerClose.setText("Tutup");
-        compactClose(drawerClose);
-        drawerClose.setOnClickListener(v -> hideDrawer());
-        drawerHead.addView(drawerClose);
         FrameLayout.LayoutParams dhLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -1213,11 +1208,6 @@ public class LauncherService extends AccessibilityService {
         panelInfo.setSingleLine(true);
         head.addView(panelInfo);
 
-        TextView close = new TextView(coverCtx);
-        close.setText("Tutup");
-        compactClose(close);
-        close.setOnClickListener(v -> hidePanel());
-        head.addView(close);
         box.addView(head);
 
         btnWifi = makeToggle("WiFi", () -> toggle("wifi"));
