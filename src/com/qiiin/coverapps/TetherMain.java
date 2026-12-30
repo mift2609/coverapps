@@ -28,6 +28,9 @@ public class TetherMain {
 
     public static void main(String[] args) {
         String action = args.length > 0 ? args[0] : "";
+        // app_process ora nyiapke main looper; ActivityThread.systemMain
+        // butuh Handler ing thread iki.
+        Looper.prepareMainLooper();
         try {
             Class<?> atClass = Class.forName("android.app.ActivityThread");
             Object thread = atClass.getMethod("systemMain").invoke(null);

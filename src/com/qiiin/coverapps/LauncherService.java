@@ -496,7 +496,7 @@ public class LauncherService extends AccessibilityService {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
         dockLp.gravity = Gravity.BOTTOM;
-        dockLp.setMargins(dp(14), 0, dp(14), dp(8));
+        dockLp.setMargins(dp(14), 0, dp(14), dp(54));
         launcher.addView(dock, dockLp);
 
         // App drawer: overlay sak layar, didhelikake nganti swipe munggah.
@@ -623,6 +623,12 @@ public class LauncherService extends AccessibilityService {
         back.setContentDescription("Back");
         back.setOnClickListener(v -> {
             resetNavTimer();
+            if (!appMode) {
+                hideDrawer();
+                hidePanel();
+                hideRecents();
+                return;
+            }
             runRoot("input -d " + displayId + " keyevent KEYCODE_BACK", false);
         });
 
@@ -673,7 +679,7 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void showNavButtons() {
-        if (!appMode || nav == null) return;
+        if (nav == null) return;
         hideNavEdge();
         if (!navAdded) {
             try {
@@ -692,7 +698,7 @@ public class LauncherService extends AccessibilityService {
             try { wm.removeView(nav); } catch (Exception ignored) { }
             navAdded = false;
         }
-        if (appMode && navEdge != null && !navEdgeAdded && wm != null) {
+        if (navEdge != null && !navEdgeAdded && wm != null) {
             try {
                 wm.addView(navEdge, navEdgeLp);
                 navEdgeAdded = true;
@@ -1737,11 +1743,6 @@ public class LauncherService extends AccessibilityService {
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
         hideRecents();
-        hideNavEdge();
-        if (navAdded) {
-            try { wm.removeView(nav); } catch (Exception ignored) { }
-            navAdded = false;
-        }
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
             launcherAdded = false;
@@ -1756,6 +1757,9 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "add launcher failed", e);
         }
         raiseStatus();
+        // Nav bar tetep nang home: recent isa dibukak langsung,
+        // ora kudu mbukak app liya dhisik.
+        showNavButtons();
     }
 
     private void hideLauncher() {
