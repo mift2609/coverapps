@@ -2101,9 +2101,9 @@ public class LauncherService extends AccessibilityService {
         // ke launcher, showLauncher() lagi kunci ke homePortrait.
         orientationRetries = 0;
         runRoot("wm set-ignore-orientation-request -d " + displayId
-                + " true; wm fixed-to-user-rotation -d " + displayId
+                + " false; wm fixed-to-user-rotation -d " + displayId
                 + " enabled; wm user-rotation -d " + displayId
-                + " lock 0; am start --display " + displayId
+                + " lock 1; am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
         handler.postDelayed(() -> { if (pendingPackage != null) { pendingPackage = null; hideLauncher(); } }, 2500);
         handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_SETTLE_MS);
