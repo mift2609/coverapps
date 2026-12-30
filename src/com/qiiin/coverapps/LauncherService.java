@@ -12,7 +12,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -512,6 +511,7 @@ public class LauncherService extends AccessibilityService {
         drawerHead.setOrientation(LinearLayout.HORIZONTAL);
         drawerHead.setGravity(Gravity.CENTER_VERTICAL);
         drawerHead.setPadding(dp(14), dp(30), dp(8), dp(2));
+        drawerHead.setBackgroundColor(0xFF0B1220);
         drawerTitle = new TextView(coverCtx);
         drawerTitle.setText("Kabeh App");
         drawerTitle.setTextColor(Color.WHITE);
@@ -553,6 +553,7 @@ public class LauncherService extends AccessibilityService {
         drawer.addView(sv, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+        drawerHead.bringToFront();
         launcher.addView(drawer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -1524,41 +1525,10 @@ public class LauncherService extends AccessibilityService {
         entries.clear();
         PackageManager pm = getPackageManager();
         Map<String, Entry> byPkg = new LinkedHashMap<>();
-        // 1) App launcher biasa + leanback (TV).
+        // Mung app sing tampil nang launcher utama (MAIN/LAUNCHER),
+        // kabeh mlebu drawer. App sistem tersembunyi tanpa ikon
+        // launcher ora dilebokke.
         addLauncherQuery(pm, byPkg, Intent.CATEGORY_LAUNCHER);
-        addLauncherQuery(pm, byPkg, Intent.CATEGORY_LEANBACK_LAUNCHER);
-        // 2) Kabeh app liyane sing nduwe UI (activity MAIN/DEFAULT),
-        //    senajan ora ana ikon launcher. Siji entry saben package,
-        //    milih activity sing paling masuk akal. App sistem tanpa
-        //    activity MAIN ora mlebu (ora ana UI sing isa dibukak).
-        Intent mainDefault = new Intent(Intent.ACTION_MAIN, null);
-        mainDefault.addCategory(Intent.CATEGORY_DEFAULT);
-        Map<String, ResolveInfo> best = new LinkedHashMap<>();
-        Map<String, Integer> bestScore = new LinkedHashMap<>();
-        for (ResolveInfo ri : pm.queryIntentActivities(mainDefault, 0)) {
-            if (ri.activityInfo == null) continue;
-            String pkg = ri.activityInfo.packageName;
-            if (byPkg.containsKey(pkg) || isExcludedPkg(pkg)) continue;
-            if (!ri.activityInfo.exported) continue;
-            int score = candidateScore(ri.activityInfo);
-            Integer cur = bestScore.get(pkg);
-            if (cur == null || score > cur) {
-                best.put(pkg, ri);
-                bestScore.put(pkg, score);
-            }
-        }
-        for (Map.Entry<String, ResolveInfo> e : best.entrySet()) {
-            ResolveInfo ri = e.getValue();
-            Entry entry = new Entry();
-            entry.ai = ri.activityInfo;
-            entry.label = appLabel(pm, ri);
-            try {
-                entry.icon = ri.loadIcon(pm);
-            } catch (Exception ex) {
-                entry.icon = null;
-            }
-            byPkg.put(e.getKey(), entry);
-        }
         entries.addAll(byPkg.values());
         final Collator collator = Collator.getInstance();
         Collections.sort(entries, new Comparator<Entry>() {
@@ -1577,31 +1547,6 @@ public class LauncherService extends AccessibilityService {
                 || pkg.equals("com.android.systemui")
                 || pkg.equals("com.android.shell")
                 || pkg.equals("com.sec.android.app.launcher");
-    }
-
-    private int candidateScore(ActivityInfo ai) {
-        String name = ai.name == null ? "" : ai.name;
-        int score = 0;
-        if (name.contains("MainActivity")) score += 50;
-        if (name.endsWith(".Main")) score += 40;
-        if (name.toLowerCase(Locale.US).contains("settings")) score += 10;
-        if (ai.labelRes != 0) score += 5;
-        score -= name.length() / 10;
-        return score;
-    }
-
-    private String appLabel(PackageManager pm, ResolveInfo ri) {
-        try {
-            ApplicationInfo appInfo = pm.getApplicationInfo(
-                    ri.activityInfo.packageName, 0);
-            CharSequence label = pm.getApplicationLabel(appInfo);
-            if (label != null && label.length() > 0
-                    && !label.toString().equals(ri.activityInfo.packageName)) {
-                return label.toString();
-            }
-        } catch (Exception ignored) { }
-        CharSequence cs = ri.loadLabel(pm);
-        return cs == null ? ri.activityInfo.packageName : cs.toString();
     }
 
     private void addLauncherQuery(PackageManager pm,
