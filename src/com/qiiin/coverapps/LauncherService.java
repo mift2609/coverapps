@@ -2057,6 +2057,29 @@ public class LauncherService extends AccessibilityService {
         Log.d(TAG, "launch orient=" + so + " portrait=" + portrait);
         runRoot(rotCmd + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
+        handler.postDelayed(() -> new Thread(() -> {
+            if (!appMode || appRotated) return;
+            String cfg = rootOut("dumpsys activity activities"
+                    + " | grep -m1 -A30 'topResumedActivity='"
+                    + " | grep -m1 'CurrentConfiguration='");
+            if (cfg.isEmpty()) return;
+            Display d = dm == null ? null : dm.getDisplay(displayId);
+            if (d == null) return;
+            int r = d.getRotation();
+            boolean dispPortrait = r == android.view.Surface.ROTATION_90
+                    || r == android.view.Surface.ROTATION_270;
+            boolean cfgPortrait = cfg.contains(" port ");
+            boolean cfgLandscape = cfg.contains(" land ");
+            Log.d(TAG, "letterbox cfgPort=" + cfgPortrait
+                    + " dispPort=" + dispPortrait);
+            if (cfgPortrait && !dispPortrait) {
+                appRotated = true;
+                runRoot("wm user-rotation -d " + displayId + " lock 1", false);
+            } else if (cfgLandscape && dispPortrait) {
+                appRotated = true;
+                runRoot("wm user-rotation -d " + displayId + " lock 0", false);
+            }
+        }).start(), 1200);
     }
 
     private String rootOut(String cmd) {
