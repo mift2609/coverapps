@@ -697,8 +697,7 @@ public class LauncherService extends AccessibilityService {
 
         TextView hint = new TextView(coverCtx);
         hintView = hint;
-        hint.setText("Geser ke atas: semua aplikasi   \u00b7   "
-                + "Geser ke bawah: panel cepat");
+        hint.setText("\u25CF  \u25CB");
         hint.setTextColor(0xFF94A3B8);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setGravity(Gravity.CENTER);
