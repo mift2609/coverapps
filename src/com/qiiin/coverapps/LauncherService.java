@@ -261,6 +261,10 @@ public class LauncherService extends AccessibilityService {
             return;
         }
         coverCtx = createDisplayContext(cover);
+        android.content.res.Configuration cfg = new android.content.res.Configuration(coverCtx.getResources().getConfiguration());
+        cfg.densityDpi = 160;
+        cfg.fontScale = 1.0f;
+        coverCtx = coverCtx.createConfigurationContext(cfg);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
         refreshOrientation(cover);
         lastRotation = cover.getRotation();
@@ -472,7 +476,7 @@ public class LauncherService extends AccessibilityService {
 
     private void refreshOrientation(Display d) {
         DisplayMetrics m = coverCtx.getResources().getDisplayMetrics();
-        density = m.density;
+        density = 1.0f; // cover 512x260@160dpi; metrics bisa 2x sakwise reboot
         if (d != null) {
             int rot = d.getRotation();
             portrait = rot == android.view.Surface.ROTATION_90
