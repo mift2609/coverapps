@@ -2046,7 +2046,7 @@ public class LauncherService extends AccessibilityService {
         if (wasApp) {
             runRoot("wm fixed-to-user-rotation -d " + displayId
                     + " enabled; wm user-rotation -d " + displayId
-                    + " lock " + (homePortrait ? "1" : "0"), false);
+                    + " lock 1", false);
         }
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
