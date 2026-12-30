@@ -1062,18 +1062,19 @@ public class LauncherService extends AccessibilityService {
         tvData = makeStatusIcon("\u2582\u2584\u2586");
         tvAir = makeStatusIcon("\u2708");
         tvBt = makeStatusIcon("\u16D2");
-        ivBt = makeStatusImage(android.R.drawable.stat_sys_data_bluetooth);
-        ivWifi = makeStatusImage(android.R.drawable.stat_sys_wifi_signal);
-        ivSignal = makeStatusImage(android.R.drawable.stat_sys_signal_4);
+        ivBt = makeStatusImage("stat_sys_data_bluetooth");
+        ivWifi = makeStatusImage("stat_sys_wifi_signal_4");
+        ivSignal = makeStatusImage("stat_sys_signal_4");
         icons.addView(ivBt);
         icons.addView(ivWifi);
         icons.addView(ivSignal);
         icons.addView(tvAir);
     }
 
-    private ImageView makeStatusImage(int res) {
+    private ImageView makeStatusImage(String name) {
         ImageView iv = new ImageView(coverCtx);
-        iv.setImageResource(res);
+        int res = getResources().getIdentifier(name, "drawable", "android");
+        if (res != 0) iv.setImageResource(res);
         iv.setColorFilter(0xFF222222);
         iv.setLayoutParams(new LinearLayout.LayoutParams(dp(16), dp(16)));
         iv.setPadding(dp(2), 0, dp(2), 0);
