@@ -784,6 +784,27 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    private void checkBackToHome() {
+        if (!appMode) return;
+        String dump = rootOut("dumpsys activity activities");
+        String section = dump;
+        int ds = dump.indexOf("Display #1");
+        if (ds >= 0) {
+            int de = dump.indexOf("
+Display #", ds + 1);
+            section = de > ds ? dump.substring(ds, de) : dump.substring(ds);
+        }
+        java.util.regex.Matcher tm = Pattern
+                .compile("topResumedActivity=ActivityRecord\{[^}]*u0 (\S+)")
+                .matcher(section);
+        String top = tm.find() ? tm.group(1) : "";
+        if (top.isEmpty() || top.startsWith("com.android.systemui")
+                || top.startsWith("com.sec.android.app.launcher")
+                || top.startsWith(getPackageName())) {
+            showLauncher();
+        }
+    }
+
     private void buildNav() {
         nav = new SwipeDownNavLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
@@ -821,7 +842,8 @@ public class LauncherService extends AccessibilityService {
                 hideRecents();
                 return;
             }
-            showLauncher();
+            performGlobalAction(GLOBAL_ACTION_BACK);
+            handler.postDelayed(this::checkBackToHome, 700);
         });
 
         nav.addView(back);
