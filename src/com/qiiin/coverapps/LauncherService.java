@@ -655,7 +655,7 @@ public class LauncherService extends AccessibilityService {
         launcher = new SwipeFrameLayout(coverCtx);
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF120A2E, 0xFF2A165E, 0xFF0B1220});
+                new int[]{0xFFD9D9D9, 0xFFBFBFBF, 0xFFD9D9D9});
         launcher.setBackground(bg);
 
         headerView = new LinearLayout(coverCtx);
@@ -666,13 +666,13 @@ public class LauncherService extends AccessibilityService {
         LinearLayout clockBox = new LinearLayout(coverCtx);
         clockBox.setOrientation(LinearLayout.VERTICAL);
         headerClock = new TextView(coverCtx);
-        headerClock.setTextColor(Color.WHITE);
+        headerClock.setTextColor(0xFF222222);
         headerClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
         headerClock.setTypeface(Typeface.DEFAULT_BOLD);
         headerClock.setIncludeFontPadding(false);
         clockBox.addView(headerClock);
         headerDate = new TextView(coverCtx);
-        headerDate.setTextColor(0xFF93C5FD);
+        headerDate.setTextColor(0xFF444444);
         headerDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         headerDate.setIncludeFontPadding(false);
         clockBox.addView(headerDate);
@@ -686,7 +686,7 @@ public class LauncherService extends AccessibilityService {
         headerBattery.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable pill = new GradientDrawable();
         pill.setCornerRadius(dp(18));
-        pill.setColor(0xFF14532D);
+        pill.setColor(0xFF333333);
         headerBattery.setBackground(pill);
         header.addView(headerBattery);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
@@ -727,8 +727,8 @@ public class LauncherService extends AccessibilityService {
         dock.setPadding(dp(10), dp(6), dp(10), dp(6));
         GradientDrawable dockBg = new GradientDrawable();
         dockBg.setCornerRadius(dp(22));
-        dockBg.setColor(0xCC1E293B);
-        dockBg.setStroke(dp(1), 0x33475569);
+        dockBg.setColor(0x99FFFFFF);
+        
         dock.setBackground(dockBg);
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -741,7 +741,7 @@ public class LauncherService extends AccessibilityService {
         drawer = new FrameLayout(coverCtx);
         GradientDrawable drawerBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF120A2E, 0xFF2A165E, 0xFF0B1220});
+                new int[]{0xFFD9D9D9, 0xFFBFBFBF, 0xFFD9D9D9});
         drawer.setBackground(drawerBg);
         drawer.setVisibility(View.GONE);
 
@@ -749,7 +749,7 @@ public class LauncherService extends AccessibilityService {
         drawerHead.setOrientation(LinearLayout.HORIZONTAL);
         drawerHead.setGravity(Gravity.CENTER_VERTICAL);
         drawerHead.setPadding(dp(14), dp(30), dp(8), dp(2));
-        drawerHead.setBackgroundColor(0xFF0B1220);
+        drawerHead.setBackgroundColor(0xFFB8B8B8);
         drawerTitle = new TextView(coverCtx);
         drawerTitle.setText("Semua Aplikasi");
         drawerTitle.setTextColor(Color.WHITE);
@@ -857,7 +857,7 @@ public class LauncherService extends AccessibilityService {
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(6), dp(2), dp(6), dp(6));
 
-        TextView panelBtn = makeButton("Panel");
+        TextView panelBtn = makeButton("☰");
         panelBtn.setContentDescription("Panel cepat");
         panelBtn.setOnClickListener(v -> {
             resetNavTimer();
@@ -865,11 +865,11 @@ public class LauncherService extends AccessibilityService {
             showPanel();
         });
 
-        TextView home = makeButton("Home");
+        TextView home = makeButton("□");
         home.setContentDescription("Beranda");
         home.setOnClickListener(v -> showLauncher());
 
-        TextView recent = makeButton("Terakhir");
+        TextView recent = makeButton("||| ");
         recent.setContentDescription("Aplikasi terakhir");
         recent.setOnClickListener(v -> {
             resetNavTimer();
@@ -878,7 +878,7 @@ public class LauncherService extends AccessibilityService {
             showRecents();
         });
 
-        TextView back = makeButton("Kembali");
+        TextView back = makeButton("‹");
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> {
             resetNavTimer();
@@ -892,9 +892,9 @@ public class LauncherService extends AccessibilityService {
             handler.postDelayed(this::checkBackToHome, 700);
         });
 
-        nav.addView(back);
-        nav.addView(home);
         nav.addView(recent);
+        nav.addView(home);
+        nav.addView(back);
         nav.addView(panelBtn);
 
         navEdge = new FrameLayout(coverCtx);
@@ -1078,8 +1078,8 @@ public class LauncherService extends AccessibilityService {
         b.setMinHeight(dp(34));
         b.setMinWidth(dp(76));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(0xFF334155);
+        bg.setCornerRadius(dp(28));
+        bg.setColor(0xFF8A8A8A);
         b.setBackground(bg);
     }
 
@@ -1189,7 +1189,7 @@ public class LauncherService extends AccessibilityService {
 
     private void buildPanel() {
         panel = new SwipeUpFrameLayout(coverCtx);
-        panel.setBackgroundColor(0xFF0D1117);
+        panel.setBackgroundColor(0xFFB8B8B8);
         panel.setClickable(true);
 
         LinearLayout box = new LinearLayout(coverCtx);
@@ -1327,16 +1327,17 @@ public class LauncherService extends AccessibilityService {
 
     private void styleNeutral(TextView b) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(0xFF334155);
+        bg.setCornerRadius(dp(28));
+        bg.setColor(0xFF8A8A8A);
         b.setBackground(bg);
     }
 
     private void styleToggle(TextView b, String label, boolean on) {
         b.setText(label + (on ? " ON" : " OFF"));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(on ? 0xFF2563EB : 0xFF334155);
+        bg.setCornerRadius(dp(28));
+        bg.setColor(on ? 0xFFFFFFFF : 0xFF8A8A8A);
+        b.setTextColor(on ? 0xFF222222 : Color.WHITE);
         b.setBackground(bg);
     }
 
@@ -2041,7 +2042,7 @@ public class LauncherService extends AccessibilityService {
                         iv.setImageDrawable(e.icon);
                         TextView tv = new TextView(coverCtx);
                         tv.setText(e.label);
-                        tv.setTextColor(Color.WHITE);
+                        tv.setTextColor(0xFF222222);
                         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                         tv.setGravity(Gravity.CENTER);
                         tv.setSingleLine(true);
