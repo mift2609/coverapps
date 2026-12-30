@@ -128,6 +128,9 @@ public class LauncherService extends AccessibilityService {
     private TextView panelInfo;
     private TextView notifView;
     private TextView tvClock;
+    private ImageView ivWifi;
+    private ImageView ivBt;
+    private ImageView ivSignal;
     private TextView tvWifi;
     private TextView tvData;
     private TextView tvAir;
@@ -1059,10 +1062,22 @@ public class LauncherService extends AccessibilityService {
         tvData = makeStatusIcon("\u2582\u2584\u2586");
         tvAir = makeStatusIcon("\u2708");
         tvBt = makeStatusIcon("\u16D2");
-        icons.addView(tvWifi);
-        icons.addView(tvData);
+        ivBt = makeStatusImage(android.R.drawable.stat_sys_data_bluetooth);
+        ivWifi = makeStatusImage(android.R.drawable.stat_sys_wifi_signal);
+        ivSignal = makeStatusImage(android.R.drawable.stat_sys_signal_4);
+        icons.addView(ivBt);
+        icons.addView(ivWifi);
+        icons.addView(ivSignal);
         icons.addView(tvAir);
-        icons.addView(tvBt);
+    }
+
+    private ImageView makeStatusImage(int res) {
+        ImageView iv = new ImageView(coverCtx);
+        iv.setImageResource(res);
+        iv.setColorFilter(0xFF222222);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(16), dp(16)));
+        iv.setPadding(dp(2), 0, dp(2), 0);
+        return iv;
     }
 
     private TextView makeStatusIcon(String text) {
@@ -1170,10 +1185,10 @@ public class LauncherService extends AccessibilityService {
 
     private void applyStatus() {
         if (tvWifi != null) {
-            tvWifi.setVisibility(wifiOn ? View.VISIBLE : View.GONE);
-            tvData.setVisibility(dataOn && !airOn ? View.VISIBLE : View.GONE);
+            if (ivWifi != null) ivWifi.setVisibility(wifiOn ? View.VISIBLE : View.GONE);
+            if (ivSignal != null) ivSignal.setVisibility(dataOn && !airOn ? View.VISIBLE : View.GONE);
             tvAir.setVisibility(airOn ? View.VISIBLE : View.GONE);
-            tvBt.setVisibility(btOn ? View.VISIBLE : View.GONE);
+            if (ivBt != null) ivBt.setVisibility(btOn ? View.VISIBLE : View.GONE);
             notifView.setText(notifCount > 0 ? "\u2022" : "");
         }
         if (btnWifi != null) {
