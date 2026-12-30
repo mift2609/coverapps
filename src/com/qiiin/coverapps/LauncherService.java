@@ -113,6 +113,7 @@ public class LauncherService extends AccessibilityService {
     private boolean nfcOn;
     private boolean dndOn;
     private boolean rotationLocked;
+    private boolean homePortrait;
     private int batteryPct = -1;
     private boolean batteryCharging;
     private TextView panelInfo;
@@ -365,6 +366,16 @@ public class LauncherService extends AccessibilityService {
                 if (d == null) return;
                 DisplayMetrics m = coverCtx.getResources().getDisplayMetrics();
                 int rot = d.getRotation();
+                if (rot != lastRotation && appMode) {
+                    boolean newPortrait = rot == android.view.Surface.ROTATION_90
+                            || rot == android.view.Surface.ROTATION_270;
+                    if (newPortrait != homePortrait) {
+                        runRoot("wm fixed-to-user-rotation -d " + displayId
+                                + " enabled; wm user-rotation -d " + displayId
+                                + " lock " + (homePortrait ? "1" : "0"), false);
+                        return;
+                    }
+                }
                 if (launcher != null && (rot != lastRotation
                         || m.widthPixels != lastDispW || m.heightPixels != lastDispH)) {
                     lastRotation = rot;
@@ -469,6 +480,7 @@ public class LauncherService extends AccessibilityService {
             portrait = m.heightPixels > m.widthPixels;
         }
         rotationLocked = portrait;
+        if (!appMode) homePortrait = portrait;
         lastDispW = m.widthPixels;
         lastDispH = m.heightPixels;
     }
@@ -1274,6 +1286,7 @@ public class LauncherService extends AccessibilityService {
                 cmd = "cmd notification set_dnd " + (cur ? "off" : "on");
                 break;
             case "rot":
+                homePortrait = !portrait;
                 cur = rotationLocked;
                 cmd = "wm user-rotation -d " + displayId
                         + " lock " + (cur ? "0" : "1");
@@ -1983,7 +1996,13 @@ public class LauncherService extends AccessibilityService {
 
     private void showLauncher() {
         if (launcher == null) return;
+        boolean wasApp = appMode;
         appMode = false;
+        if (wasApp) {
+            runRoot("wm fixed-to-user-rotation -d " + displayId
+                    + " enabled; wm user-rotation -d " + displayId
+                    + " lock " + (homePortrait ? "1" : "0"), false);
+        }
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
         hideRecents();
@@ -2025,40 +2044,14 @@ public class LauncherService extends AccessibilityService {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
-        int lock = portrait ? 1 : 0;
-        // Kunci rotasi dilepas bentar pas app start biar app ora
-        // di-letterbox cilik, langsung dikunci lagi sesuai rotasi pilihan
-        // user (layar ora melipir/ngikut orientasi app).
+        homePortrait = portrait;
+        // Kunci rotasi dilepas selama app mbukak supaya semua app (termasuk
+        // sing minta portrait/landscape) tampil penuh, ora letterbox cilik.
+        // Nek layar melipir saka orientasi pilihan user, onDisplayChanged
+        // langsung ngunci balik (store state user).
         runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
                 + "am start --display " + displayId
-                + " --user 0 -n '" + component + "'; sleep 0.35; "
-                + "wm fixed-to-user-rotation -d " + displayId + " enabled; "
-                + "wm user-rotation -d " + displayId + " lock " + lock, true);
-        handler.postDelayed(() -> new Thread(() -> {
-            if (!appMode || !component.equals(lastComponent)) return;
-            String cfg = rootOut("dumpsys activity activities"
-                    + " | grep -m1 -A30 'topResumedActivity='"
-                    + " | grep -m1 'CurrentConfiguration='");
-            java.util.regex.Matcher m = java.util.regex.Pattern
-                    .compile("mBounds=Rect\\((-?\\d+), (-?\\d+) - (-?\\d+), (-?\\d+)\\)")
-                    .matcher(cfg);
-            if (!m.find()) return;
-            int w = Integer.parseInt(m.group(3)) - Integer.parseInt(m.group(1));
-            int h = Integer.parseInt(m.group(4)) - Integer.parseInt(m.group(2));
-            int dw = Math.max(lastDispW, lastDispH);
-            int dh = Math.min(lastDispW, lastDispH);
-            int aw = Math.max(w, h);
-            int ah = Math.min(w, h);
-            Log.d(TAG, "bounds " + w + "x" + h + " disp " + lastDispW + "x" + lastDispH);
-            if (aw < dw - 8 || ah < dh - 8) {
-                runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
-                        + "am force-stop " + ai.packageName + "; "
-                        + "am start --display " + displayId + " --user 0 -n '"
-                        + component + "'; sleep 2.5; "
-                        + "wm fixed-to-user-rotation -d " + displayId + " enabled; "
-                        + "wm user-rotation -d " + displayId + " lock " + lock, false);
-            }
-        }).start(), 1300);
+                + " --user 0 -n '" + component + "'", true);
     }
 
     private String rootOut(String cmd) {
