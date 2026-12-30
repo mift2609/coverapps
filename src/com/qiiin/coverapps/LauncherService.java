@@ -57,7 +57,6 @@ import java.util.regex.Pattern;
 public class LauncherService extends AccessibilityService {
     private static final String TAG = "CoverApps";
     private static final String CHANNEL = "coverapps";
-    private static final int COLS = 4;
     private static final int COVER_DISPLAY_ID = 1;
 
     private int displayId = COVER_DISPLAY_ID;
@@ -78,6 +77,11 @@ public class LauncherService extends AccessibilityService {
     private boolean navEdgeAdded = false;
     private boolean appMode = false;
     private boolean overlaysHiddenForDialog = false;
+    private boolean portrait = false;
+    private int lastRotation = -1;
+    private int lastDispW = -1;
+    private int lastDispH = -1;
+    private BroadcastReceiver batReceiver;
     private String lastComponent;
     private LinearLayout headerView;
     private ScrollView launcherScroll;
@@ -247,7 +251,13 @@ public class LauncherService extends AccessibilityService {
         }
         coverCtx = createDisplayContext(cover);
         wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
-        density = coverCtx.getResources().getDisplayMetrics().density;
+        refreshOrientation(cover);
+        lastRotation = cover.getRotation();
+        // Layar cover native 512x260@160dpi; reset override lama biar bisa diputar.
+        runRoot("wm size reset -d " + displayId
+                + " 2>/dev/null; wm density reset -d " + displayId
+                + " 2>/dev/null; wm fixed-to-user-rotation -d " + displayId
+                + " enabled", false);
 
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(1, buildNotification());
@@ -347,8 +357,18 @@ public class LauncherService extends AccessibilityService {
                 if (id != displayId) return;
                 Display d = dm.getDisplay(displayId);
                 if (d == null) return;
+                DisplayMetrics m = coverCtx.getResources().getDisplayMetrics();
+                int rot = d.getRotation();
+                if (launcher != null && (rot != lastRotation
+                        || m.widthPixels != lastDispW || m.heightPixels != lastDispH)) {
+                    lastRotation = rot;
+                    rebuildForRotation(d);
+                    return;
+                }
                 int state = d.getState();
                 if (state == Display.STATE_ON && lastDisplayState != Display.STATE_ON) {
+                    updateClock();
+                    updateBattery();
                     runRoot("wm dismiss-keyguard", false);
                     if (!appMode) showLauncher();
                     else {
@@ -384,6 +404,23 @@ public class LauncherService extends AccessibilityService {
             registerReceiver(pkgReceiver, pf);
         }
 
+        batReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                updateClock();
+                updateBattery();
+            }
+        };
+        IntentFilter bf = new IntentFilter();
+        bf.addAction(Intent.ACTION_BATTERY_CHANGED);
+        bf.addAction(Intent.ACTION_POWER_CONNECTED);
+        bf.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(batReceiver, bf, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(batReceiver, bf);
+        }
+
         if (lastDisplayState == Display.STATE_ON) {
             runRoot("wm dismiss-keyguard", false);
         }
@@ -408,6 +445,25 @@ public class LauncherService extends AccessibilityService {
 
     private int dp(float v) {
         return Math.round(v * density);
+    }
+
+    private int cols() {
+        return portrait ? 3 : 4;
+    }
+
+    private void refreshOrientation(Display d) {
+        DisplayMetrics m = coverCtx.getResources().getDisplayMetrics();
+        density = m.density;
+        if (d != null) {
+            int rot = d.getRotation();
+            portrait = rot == android.view.Surface.ROTATION_90
+                    || rot == android.view.Surface.ROTATION_270;
+        } else {
+            portrait = m.heightPixels > m.widthPixels;
+        }
+        rotationLocked = portrait;
+        lastDispW = m.widthPixels;
+        lastDispH = m.heightPixels;
     }
 
     private class SwipeFrameLayout extends FrameLayout {
@@ -483,6 +539,49 @@ public class LauncherService extends AccessibilityService {
                     break;
             }
             return super.dispatchTouchEvent(ev);
+        }
+    }
+
+    private void rebuildForRotation(Display d) {
+        if (wm == null) return;
+        boolean wasAppMode = appMode;
+        if (panelAdded) {
+            try { wm.removeView(panel); } catch (Exception ignored) { }
+        }
+        if (recentsAdded) {
+            try { wm.removeView(recents); } catch (Exception ignored) { }
+        }
+        if (statusAdded) {
+            try { wm.removeView(statusBar); } catch (Exception ignored) { }
+        }
+        if (launcherAdded) {
+            try { wm.removeView(launcher); } catch (Exception ignored) { }
+        }
+        if (navAdded) {
+            try { wm.removeView(nav); } catch (Exception ignored) { }
+        }
+        if (navEdgeAdded) {
+            try { wm.removeView(navEdge); } catch (Exception ignored) { }
+        }
+        launcherAdded = navAdded = navEdgeAdded = false;
+        statusAdded = panelAdded = recentsAdded = false;
+        handler.removeCallbacks(hideNavRunnable);
+        coverCtx = createDisplayContext(d);
+        wm = (WindowManager) coverCtx.getSystemService(Context.WINDOW_SERVICE);
+        refreshOrientation(d);
+        gridBuilt = false;
+        gridDirty = true;
+        buildLauncher();
+        buildNav();
+        buildStatusBar();
+        buildPanel();
+        buildRecents();
+        if (wasAppMode) {
+            appMode = true;
+            raiseStatus();
+            showNavButtons();
+        } else {
+            showLauncher();
         }
     }
 
@@ -933,8 +1032,7 @@ public class LauncherService extends AccessibilityService {
                     + "echo H=$(ip -o link show swlan0 2>/dev/null"
                     + " | grep -c LOWER_UP);"
                     + "echo N=$(cmd nfc status 2>/dev/null | grep -c 'is enabled');"
-                    + "echo Z=$(settings get global zen_mode);"
-                    + "echo R=$(settings get system accelerometer_rotation)");
+                    + "echo Z=$(settings get global zen_mode)");
             boolean w = out.contains("W=1");
             boolean a = out.contains("A=1");
             boolean d = out.contains("D=1");
@@ -943,7 +1041,6 @@ public class LauncherService extends AccessibilityService {
             boolean n = out.contains("N=1");
             String z = fieldValue(out, "Z=");
             boolean zz = z.equals("1") || z.equals("2") || z.equals("3");
-            boolean r = fieldValue(out, "R=").equals("0");
             statusBusy = false;
             handler.post(() -> {
                 wifiOn = w;
@@ -953,7 +1050,10 @@ public class LauncherService extends AccessibilityService {
                 hotspotOn = h;
                 nfcOn = n;
                 dndOn = zz;
-                rotationLocked = r;
+                Display dd = dm == null ? null : dm.getDisplay(displayId);
+                rotationLocked = dd != null
+                        && (dd.getRotation() == android.view.Surface.ROTATION_90
+                        || dd.getRotation() == android.view.Surface.ROTATION_270);
                 applyStatus();
             });
         }).start();
@@ -986,7 +1086,7 @@ public class LauncherService extends AccessibilityService {
             if (btnNfc != null) {
                 styleToggle(btnNfc, "NFC", nfcOn);
                 styleToggle(btnDnd, "Jangan ganggu", dndOn);
-                styleToggle(btnRot, "Kunci putar", rotationLocked);
+                styleToggle(btnRot, "Putar layar", rotationLocked);
             }
         }
     }
@@ -1041,14 +1141,14 @@ public class LauncherService extends AccessibilityService {
         btnTorch = makeToggle("Senter", () -> toggleTorch());
         btnNfc = makeToggle("NFC", () -> toggle("nfc"));
         btnDnd = makeToggle("Jangan ganggu", () -> toggle("dnd"));
-        btnRot = makeToggle("Kunci putar", () -> toggle("rot"));
+        btnRot = makeToggle("Putar layar", () -> toggle("rot"));
         TextView btnLock = makeToggle("Kunci layar", () -> lockScreen());
         styleToggle(btnHotspot, "Hotspot", hotspotOn);
         styleNeutral(btnRefresh);
         styleToggle(btnTorch, "Senter", torchOn);
         styleToggle(btnNfc, "NFC", nfcOn);
         styleToggle(btnDnd, "Jangan ganggu", dndOn);
-        styleToggle(btnRot, "Kunci putar", rotationLocked);
+        styleToggle(btnRot, "Putar layar", rotationLocked);
         styleNeutral(btnLock);
 
         // Grid 2 kolom, tombol gedhe ben gampang dipencet driji.
@@ -1168,7 +1268,8 @@ public class LauncherService extends AccessibilityService {
                 break;
             case "rot":
                 cur = rotationLocked;
-                cmd = "settings put system accelerometer_rotation " + (cur ? "1" : "0");
+                cmd = "wm user-rotation -d " + displayId
+                        + " lock " + (cur ? "0" : "1");
                 break;
             default:
                 cur = btOn;
@@ -1719,10 +1820,10 @@ public class LauncherService extends AccessibilityService {
         grid.removeAllViews();
         int count = entries.size();
         int iconSize = dp(56);
-        for (int i = 0; i < count; i += COLS) {
+        for (int i = 0; i < count; i += cols()) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int j = 0; j < COLS; j++) {
+            for (int j = 0; j < cols(); j++) {
                 int idx = i + j;
                 if (idx < count) {
                     final Entry e = entries.get(idx);
@@ -1979,6 +2080,9 @@ public class LauncherService extends AccessibilityService {
         }
         if (pkgReceiver != null) {
             try { unregisterReceiver(pkgReceiver); } catch (Exception ignored) { }
+        }
+        if (batReceiver != null) {
+            try { unregisterReceiver(batReceiver); } catch (Exception ignored) { }
         }
         if (wm != null) {
             if (panelAdded) {
