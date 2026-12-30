@@ -85,6 +85,8 @@ public class LauncherService extends AccessibilityService {
     private TextView drawerTitle;
     private LinearLayout dock;
     private boolean appsDirty = true;
+    private boolean gridDirty = true;
+    private boolean gridBuilt;
 
     private final Runnable hideNavRunnable = new Runnable() {
         @Override
@@ -306,9 +308,11 @@ public class LauncherService extends AccessibilityService {
             @Override
             public void onReceive(Context c, Intent i) {
                 appsDirty = true;
+                gridDirty = true;
                 handler.post(() -> {
+                    // Grid sing lagi katon langsung dibangun maneh;
+                    // nek launcher lagi didhelikake, cukup ditandai kotor.
                     if (launcherAdded) populateGrid();
-                    else refreshApps();
                 });
             }
         };
@@ -1297,7 +1301,7 @@ public class LauncherService extends AccessibilityService {
         }
         final int gen = ++recentsGen;
         new Thread(() -> {
-            if (entries.isEmpty()) refreshApps();
+            if (appsDirty || entries.isEmpty()) refreshApps();
             String dump = rootOut("appops set --uid " + getPackageName()
                     + " GET_USAGE_STATS allow; dumpsys activity recents");
             List<Entry> items = parseRecents(dump);
@@ -1571,10 +1575,12 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void populateGrid() {
+        boolean rebuild = appsDirty || gridDirty || !gridBuilt || entries.isEmpty();
         refreshApps();
         if (drawerTitle != null) {
             drawerTitle.setText("Semua Aplikasi (" + entries.size() + ")");
         }
+        if (!rebuild) return;
         populateDock();
         grid.removeAllViews();
         int count = entries.size();
@@ -1629,6 +1635,8 @@ public class LauncherService extends AccessibilityService {
             }
             grid.addView(row);
         }
+        gridBuilt = true;
+        gridDirty = false;
     }
 
     // Dock favorit: Telepon, Pesan, Kamera, Galeri; nek ora ana,
@@ -1737,12 +1745,15 @@ public class LauncherService extends AccessibilityService {
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
         hideRecents();
-        if (launcherAdded) {
-            try { wm.removeView(launcher); } catch (Exception ignored) { }
-            launcherAdded = false;
-        }
         populateGrid();
         hideDrawer();
+        if (launcherAdded) {
+            // Wis nang home: aja copot-pasang window (bikin flicker/relayout).
+            if (launcherScroll != null) launcherScroll.scrollTo(0, 0);
+            raiseStatus();
+            showNavButtons();
+            return;
+        }
         if (headerView != null) headerView.setVisibility(View.VISIBLE);
         try {
             wm.addView(launcher, launcherLp);
