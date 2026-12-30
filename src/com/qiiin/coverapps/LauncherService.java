@@ -546,7 +546,7 @@ public class LauncherService extends AccessibilityService {
     private Context overlayContext(Display d) {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             try {
-                return createWindowContext(d,
+                return createDisplayContext(d).createWindowContext(
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, null);
             } catch (Exception e) {
                 Log.e(TAG, "window context failed", e);
