@@ -716,8 +716,8 @@ public class LauncherService extends AccessibilityService {
         FrameLayout.LayoutParams hgLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
-        hgLp.gravity = Gravity.CENTER;
-        hgLp.topMargin = dp(40);
+        hgLp.gravity = Gravity.TOP;
+        hgLp.topMargin = dp(110);
         launcher.addView(homeGrid, hgLp);
 
         // Dock favorit nang ngisor, kaya launcher utama.
