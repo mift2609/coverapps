@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -47,7 +48,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -79,6 +82,10 @@ public class LauncherService extends AccessibilityService {
     private LinearLayout headerView;
     private ScrollView launcherScroll;
     private boolean recentsEmpty;
+    private FrameLayout drawer;
+    private TextView drawerTitle;
+    private LinearLayout dock;
+    private boolean appsDirty = true;
 
     private final Runnable hideNavRunnable = new Runnable() {
         @Override
@@ -299,6 +306,7 @@ public class LauncherService extends AccessibilityService {
         pkgReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
+                appsDirty = true;
                 handler.post(() -> {
                     if (launcherAdded) populateGrid();
                     else refreshApps();
@@ -359,14 +367,30 @@ public class LauncherService extends AccessibilityService {
                     downX = ev.getX();
                     opened = false;
                     break;
-                case MotionEvent.ACTION_MOVE:
-                    if (!opened && downY < dp(48) && ev.getY() - downY > dp(14)
-                            && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
-                        opened = true;
-                        showPanel();
-                        return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dy = ev.getY() - downY;
+                    float dx = ev.getX() - downX;
+                    if (!opened && Math.abs(dy) > Math.abs(dx)) {
+                        if (downY < dp(48) && dy > dp(14)) {
+                            opened = true;
+                            if (drawer != null
+                                    && drawer.getVisibility() == View.VISIBLE) {
+                                hideDrawer();
+                            } else {
+                                showPanel();
+                            }
+                            return true;
+                        }
+                        if (downY > dp(80) && dy < -dp(36)
+                                && (drawer == null
+                                        || drawer.getVisibility() != View.VISIBLE)) {
+                            opened = true;
+                            showDrawer();
+                            return true;
+                        }
                     }
                     break;
+                }
             }
             if (opened) return true;
             return super.dispatchTouchEvent(ev);
@@ -446,28 +470,105 @@ public class LauncherService extends AccessibilityService {
         hlp.gravity = Gravity.TOP;
         launcher.addView(header, hlp);
 
+        TextView hint = new TextView(coverCtx);
+        hint.setText("Swipe munggah: kabeh app   \u00b7   "
+                + "Swipe mudhun: panel cepat");
+        hint.setTextColor(0xFF94A3B8);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        hintLp.gravity = Gravity.CENTER;
+        hintLp.bottomMargin = dp(28);
+        launcher.addView(hint, hintLp);
+
+        // Dock favorit nang ngisor, kaya launcher utama.
+        dock = new LinearLayout(coverCtx);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER);
+        dock.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable dockBg = new GradientDrawable();
+        dockBg.setCornerRadius(dp(22));
+        dockBg.setColor(0xCC1E293B);
+        dockBg.setStroke(dp(1), 0x33475569);
+        dock.setBackground(dockBg);
+        FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        dockLp.gravity = Gravity.BOTTOM;
+        dockLp.setMargins(dp(14), 0, dp(14), dp(8));
+        launcher.addView(dock, dockLp);
+
+        // App drawer: overlay sak layar, didhelikake nganti swipe munggah.
+        drawer = new FrameLayout(coverCtx);
+        GradientDrawable drawerBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0B1220, 0xFF111827, 0xFF1E1B4B});
+        drawer.setBackground(drawerBg);
+        drawer.setVisibility(View.GONE);
+
+        LinearLayout drawerHead = new LinearLayout(coverCtx);
+        drawerHead.setOrientation(LinearLayout.HORIZONTAL);
+        drawerHead.setGravity(Gravity.CENTER_VERTICAL);
+        drawerHead.setPadding(dp(14), dp(30), dp(8), dp(2));
+        drawerTitle = new TextView(coverCtx);
+        drawerTitle.setText("Kabeh App");
+        drawerTitle.setTextColor(Color.WHITE);
+        drawerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        drawerTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        drawerTitle.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        drawerHead.addView(drawerTitle);
+        TextView drawerClose = new TextView(coverCtx);
+        drawerClose.setText("Tutup");
+        drawerClose.setTextColor(Color.WHITE);
+        drawerClose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        drawerClose.setGravity(Gravity.CENTER);
+        drawerClose.setPadding(dp(18), dp(10), dp(18), dp(10));
+        drawerClose.setMinHeight(dp(48));
+        drawerClose.setMinWidth(dp(110));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setCornerRadius(dp(12));
+        cbg.setColor(0xFF334155);
+        drawerClose.setBackground(cbg);
+        drawerClose.setOnClickListener(v -> hideDrawer());
+        drawerHead.addView(drawerClose);
+        FrameLayout.LayoutParams dhLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        dhLp.gravity = Gravity.TOP;
+        drawer.addView(drawerHead, dhLp);
+
         ScrollView sv = new ScrollView(coverCtx);
         launcherScroll = sv;
-        // Header ana ing mburi grid (padding nduwur grid transparan);
-        // ndhelikake pas grid discroll ben ora tumpang tindih karo ikon.
-        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
-            if (headerView != null) {
-                headerView.setVisibility(
-                        y > dp(24) ? View.INVISIBLE : View.VISIBLE);
-            }
-        });
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
-
         grid = new LinearLayout(coverCtx);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(6), dp(104), dp(6), dp(10));
+        grid.setPadding(dp(6), dp(86), dp(6), dp(10));
         sv.addView(grid, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
-        launcher.addView(sv, new FrameLayout.LayoutParams(
+        drawer.addView(sv, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+        launcher.addView(drawer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void showDrawer() {
+        if (drawer == null) return;
+        populateGrid();
+        drawer.setVisibility(View.VISIBLE);
+        if (launcherScroll != null) {
+            launcherScroll.post(() -> launcherScroll.scrollTo(0, 0));
+        }
+    }
+
+    private void hideDrawer() {
+        if (drawer != null) drawer.setVisibility(View.GONE);
     }
 
     private class SwipeDownNavLayout extends LinearLayout {
@@ -1419,26 +1520,46 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void refreshApps() {
+        if (!appsDirty && !entries.isEmpty()) return;
         entries.clear();
         PackageManager pm = getPackageManager();
-        Intent main = new Intent(Intent.ACTION_MAIN, null);
-        main.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> list = pm.queryIntentActivities(main, 0);
-        String self = getPackageName();
-        for (ResolveInfo ri : list) {
+        Map<String, Entry> byPkg = new LinkedHashMap<>();
+        // 1) App launcher biasa + leanback (TV).
+        addLauncherQuery(pm, byPkg, Intent.CATEGORY_LAUNCHER);
+        addLauncherQuery(pm, byPkg, Intent.CATEGORY_LEANBACK_LAUNCHER);
+        // 2) Kabeh app liyane sing nduwe UI (activity MAIN/DEFAULT),
+        //    senajan ora ana ikon launcher. Siji entry saben package,
+        //    milih activity sing paling masuk akal. App sistem tanpa
+        //    activity MAIN ora mlebu (ora ana UI sing isa dibukak).
+        Intent mainDefault = new Intent(Intent.ACTION_MAIN, null);
+        mainDefault.addCategory(Intent.CATEGORY_DEFAULT);
+        Map<String, ResolveInfo> best = new LinkedHashMap<>();
+        Map<String, Integer> bestScore = new LinkedHashMap<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(mainDefault, 0)) {
             if (ri.activityInfo == null) continue;
-            if (self.equals(ri.activityInfo.packageName)) continue;
-            Entry e = new Entry();
-            e.ai = ri.activityInfo;
-            CharSequence cs = ri.loadLabel(pm);
-            e.label = cs == null ? ri.activityInfo.packageName : cs.toString();
-            try {
-                e.icon = ri.loadIcon(pm);
-            } catch (Exception ex) {
-                e.icon = null;
+            String pkg = ri.activityInfo.packageName;
+            if (byPkg.containsKey(pkg) || isExcludedPkg(pkg)) continue;
+            if (!ri.activityInfo.exported) continue;
+            int score = candidateScore(ri.activityInfo);
+            Integer cur = bestScore.get(pkg);
+            if (cur == null || score > cur) {
+                best.put(pkg, ri);
+                bestScore.put(pkg, score);
             }
-            entries.add(e);
         }
+        for (Map.Entry<String, ResolveInfo> e : best.entrySet()) {
+            ResolveInfo ri = e.getValue();
+            Entry entry = new Entry();
+            entry.ai = ri.activityInfo;
+            entry.label = appLabel(pm, ri);
+            try {
+                entry.icon = ri.loadIcon(pm);
+            } catch (Exception ex) {
+                entry.icon = null;
+            }
+            byPkg.put(e.getKey(), entry);
+        }
+        entries.addAll(byPkg.values());
         final Collator collator = Collator.getInstance();
         Collections.sort(entries, new Comparator<Entry>() {
             @Override
@@ -1446,14 +1567,73 @@ public class LauncherService extends AccessibilityService {
                 return collator.compare(a.label, b.label);
             }
         });
+        appsDirty = false;
         Log.d(TAG, "apps=" + entries.size());
+    }
+
+    private boolean isExcludedPkg(String pkg) {
+        return pkg.equals(getPackageName())
+                || pkg.equals("android")
+                || pkg.equals("com.android.systemui")
+                || pkg.equals("com.android.shell")
+                || pkg.equals("com.sec.android.app.launcher");
+    }
+
+    private int candidateScore(ActivityInfo ai) {
+        String name = ai.name == null ? "" : ai.name;
+        int score = 0;
+        if (name.contains("MainActivity")) score += 50;
+        if (name.endsWith(".Main")) score += 40;
+        if (name.toLowerCase(Locale.US).contains("settings")) score += 10;
+        if (ai.labelRes != 0) score += 5;
+        score -= name.length() / 10;
+        return score;
+    }
+
+    private String appLabel(PackageManager pm, ResolveInfo ri) {
+        try {
+            ApplicationInfo appInfo = pm.getApplicationInfo(
+                    ri.activityInfo.packageName, 0);
+            CharSequence label = pm.getApplicationLabel(appInfo);
+            if (label != null && label.length() > 0
+                    && !label.toString().equals(ri.activityInfo.packageName)) {
+                return label.toString();
+            }
+        } catch (Exception ignored) { }
+        CharSequence cs = ri.loadLabel(pm);
+        return cs == null ? ri.activityInfo.packageName : cs.toString();
+    }
+
+    private void addLauncherQuery(PackageManager pm,
+                                  Map<String, Entry> byPkg, String category) {
+        Intent intent = new Intent(Intent.ACTION_MAIN, null);
+        intent.addCategory(category);
+        for (ResolveInfo ri : pm.queryIntentActivities(intent, 0)) {
+            if (ri.activityInfo == null) continue;
+            String pkg = ri.activityInfo.packageName;
+            if (byPkg.containsKey(pkg) || isExcludedPkg(pkg)) continue;
+            Entry e = new Entry();
+            e.ai = ri.activityInfo;
+            CharSequence cs = ri.loadLabel(pm);
+            e.label = cs == null ? pkg : cs.toString();
+            try {
+                e.icon = ri.loadIcon(pm);
+            } catch (Exception ex) {
+                e.icon = null;
+            }
+            byPkg.put(pkg, e);
+        }
     }
 
     private void populateGrid() {
         refreshApps();
+        if (drawerTitle != null) {
+            drawerTitle.setText("Kabeh App (" + entries.size() + ")");
+        }
+        populateDock();
         grid.removeAllViews();
         int count = entries.size();
-        int iconSize = dp(64);
+        int iconSize = dp(56);
         for (int i = 0; i < count; i += COLS) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1464,8 +1644,8 @@ public class LauncherService extends AccessibilityService {
                     LinearLayout item = new LinearLayout(coverCtx);
                     item.setOrientation(LinearLayout.VERTICAL);
                     item.setGravity(Gravity.CENTER_HORIZONTAL);
-                    item.setPadding(dp(4), dp(10), dp(4), dp(10));
-                    item.setMinimumHeight(dp(104));
+                    item.setPadding(dp(4), dp(8), dp(4), dp(8));
+                    item.setMinimumHeight(dp(92));
                     GradientDrawable card = new GradientDrawable();
                     card.setCornerRadius(dp(16));
                     card.setColor(0x2E1E293B);
@@ -1484,7 +1664,7 @@ public class LauncherService extends AccessibilityService {
                     TextView tv = new TextView(coverCtx);
                     tv.setText(e.label);
                     tv.setTextColor(Color.parseColor("#E6EDF3"));
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                     tv.setGravity(Gravity.CENTER);
                     tv.setSingleLine(true);
                     tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -1503,6 +1683,50 @@ public class LauncherService extends AccessibilityService {
                 }
             }
             grid.addView(row);
+        }
+    }
+
+    // Dock favorit: Telepon, Pesan, Kamera, Galeri; nek ora ana,
+    // diisi app pertama saka daftar.
+    private void populateDock() {
+        if (dock == null) return;
+        dock.removeAllViews();
+        String[] favorites = {
+                "com.samsung.android.dialer",
+                "com.samsung.android.messaging",
+                "com.sec.android.app.camera",
+                "com.sec.android.gallery3d"};
+        List<Entry> dockEntries = new ArrayList<>();
+        for (String pkg : favorites) {
+            Entry e = entryForPackage(pkg);
+            if (e != null) dockEntries.add(e);
+        }
+        for (Entry e : entries) {
+            if (dockEntries.size() >= 4) break;
+            if (!dockEntries.contains(e)) dockEntries.add(e);
+        }
+        for (final Entry e : dockEntries) {
+            LinearLayout item = new LinearLayout(coverCtx);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setPadding(dp(4), dp(2), dp(4), dp(2));
+            item.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            ImageView iv = new ImageView(coverCtx);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setImageDrawable(e.icon);
+            item.addView(iv);
+            TextView tv = new TextView(coverCtx);
+            tv.setText(e.label);
+            tv.setTextColor(Color.parseColor("#E6EDF3"));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            tv.setGravity(Gravity.CENTER);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            item.addView(tv);
+            item.setOnClickListener(v -> launchApp(e.ai));
+            dock.addView(item);
         }
     }
 
@@ -1578,10 +1802,8 @@ public class LauncherService extends AccessibilityService {
             launcherAdded = false;
         }
         populateGrid();
+        hideDrawer();
         if (headerView != null) headerView.setVisibility(View.VISIBLE);
-        if (launcherScroll != null) {
-            launcherScroll.post(() -> launcherScroll.scrollTo(0, 0));
-        }
         try {
             wm.addView(launcher, launcherLp);
             launcherAdded = true;
