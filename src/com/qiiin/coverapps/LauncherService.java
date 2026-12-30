@@ -1585,16 +1585,6 @@ public class LauncherService extends AccessibilityService {
         hlp.setMargins(0, 0, dp(6), 0);
         clear.setLayoutParams(hlp);
         head.addView(clear);
-        TextView close = new TextView(coverCtx);
-        close.setText("Tutup");
-        compactClose(close);
-        close.setOnClickListener(v -> {
-            // Recent kosong: ora ana app sing dibaleni, tampilke launcher
-            // tinimbang SubHome ireng.
-            if (recentsEmpty) showLauncher();
-            else hideRecents();
-        });
-        head.addView(close);
         box.addView(head);
 
         ScrollView rsv = new ScrollView(coverCtx);
