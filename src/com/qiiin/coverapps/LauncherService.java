@@ -94,6 +94,7 @@ public class LauncherService extends AccessibilityService {
     private FrameLayout drawer;
     private TextView drawerTitle;
     private LinearLayout dock;
+    private LinearLayout homeGrid;
     private boolean appsDirty = true;
     private boolean gridDirty = true;
     private boolean gridBuilt;
@@ -654,7 +655,7 @@ public class LauncherService extends AccessibilityService {
         launcher = new SwipeFrameLayout(coverCtx);
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF0B1220, 0xFF111827, 0xFF1E1B4B});
+                new int[]{0xFF120A2E, 0xFF2A165E, 0xFF0B1220});
         launcher.setBackground(bg);
 
         headerView = new LinearLayout(coverCtx);
@@ -709,6 +710,16 @@ public class LauncherService extends AccessibilityService {
         hintLp.bottomMargin = dp(28);
         launcher.addView(hint, hintLp);
 
+        homeGrid = new LinearLayout(coverCtx);
+        homeGrid.setOrientation(LinearLayout.VERTICAL);
+        homeGrid.setPadding(dp(12), dp(8), dp(12), dp(8));
+        FrameLayout.LayoutParams hgLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        hgLp.gravity = Gravity.CENTER;
+        hgLp.topMargin = dp(40);
+        launcher.addView(homeGrid, hgLp);
+
         // Dock favorit nang ngisor, kaya launcher utama.
         dock = new LinearLayout(coverCtx);
         dock.setOrientation(LinearLayout.HORIZONTAL);
@@ -730,7 +741,7 @@ public class LauncherService extends AccessibilityService {
         drawer = new FrameLayout(coverCtx);
         GradientDrawable drawerBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF0B1220, 0xFF111827, 0xFF1E1B4B});
+                new int[]{0xFF120A2E, 0xFF2A165E, 0xFF0B1220});
         drawer.setBackground(drawerBg);
         drawer.setVisibility(View.GONE);
 
@@ -1922,8 +1933,8 @@ public class LauncherService extends AccessibilityService {
                     item.setMinimumHeight(dp(92));
                     GradientDrawable card = new GradientDrawable();
                     card.setCornerRadius(dp(16));
-                    card.setColor(0x2E1E293B);
-                    card.setStroke(dp(1), 0x33475569);
+                    card.setColor(0x00000000);
+
                     item.setBackground(card);
                     LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
                             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -2003,6 +2014,50 @@ public class LauncherService extends AccessibilityService {
             item.addView(tv);
             item.setOnClickListener(v -> launchApp(e.ai));
             dock.addView(item);
+        }
+        if (homeGrid != null) {
+            homeGrid.removeAllViews();
+            java.util.List<Entry> homeEntries = new ArrayList<>();
+            for (Entry e : entries) {
+                if (!dockEntries.contains(e)) homeEntries.add(e);
+                if (homeEntries.size() >= 9) break;
+            }
+            for (int i = 0; i < homeEntries.size(); i += 3) {
+                LinearLayout row = new LinearLayout(coverCtx);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int j = 0; j < 3; j++) {
+                    int idx = i + j;
+                    if (idx < homeEntries.size()) {
+                        final Entry e = homeEntries.get(idx);
+                        LinearLayout item = new LinearLayout(coverCtx);
+                        item.setOrientation(LinearLayout.VERTICAL);
+                        item.setGravity(Gravity.CENTER_HORIZONTAL);
+                        item.setPadding(dp(2), dp(6), dp(2), dp(6));
+                        item.setLayoutParams(new LinearLayout.LayoutParams(
+                                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                        ImageView iv = new ImageView(coverCtx);
+                        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+                        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        iv.setImageDrawable(e.icon);
+                        TextView tv = new TextView(coverCtx);
+                        tv.setText(e.label);
+                        tv.setTextColor(Color.WHITE);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                        tv.setGravity(Gravity.CENTER);
+                        tv.setSingleLine(true);
+                        tv.setEllipsize(TextUtils.TruncateAt.END);
+                        item.addView(iv);
+                        item.addView(tv);
+                        item.setOnClickListener(v -> launchApp(e.ai));
+                        row.addView(item);
+                    } else {
+                        View sp = new View(coverCtx);
+                        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+                        row.addView(sp);
+                    }
+                }
+                homeGrid.addView(row);
+            }
         }
     }
 
