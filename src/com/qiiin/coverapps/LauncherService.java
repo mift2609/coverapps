@@ -2034,6 +2034,31 @@ public class LauncherService extends AccessibilityService {
                 + " --user 0 -n '" + component + "'; sleep 0.35; "
                 + "wm fixed-to-user-rotation -d " + displayId + " enabled; "
                 + "wm user-rotation -d " + displayId + " lock " + lock, true);
+        handler.postDelayed(() -> new Thread(() -> {
+            if (!appMode || !component.equals(lastComponent)) return;
+            String cfg = rootOut("dumpsys activity activities"
+                    + " | grep -m1 -A30 'topResumedActivity='"
+                    + " | grep -m1 'CurrentConfiguration='");
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("mBounds=Rect\\((-?\\d+), (-?\\d+) - (-?\\d+), (-?\\d+)\\)")
+                    .matcher(cfg);
+            if (!m.find()) return;
+            int w = Integer.parseInt(m.group(3)) - Integer.parseInt(m.group(1));
+            int h = Integer.parseInt(m.group(4)) - Integer.parseInt(m.group(2));
+            int dw = Math.max(lastDispW, lastDispH);
+            int dh = Math.min(lastDispW, lastDispH);
+            int aw = Math.max(w, h);
+            int ah = Math.min(w, h);
+            Log.d(TAG, "bounds " + w + "x" + h + " disp " + lastDispW + "x" + lastDispH);
+            if (aw < dw - 8 || ah < dh - 8) {
+                runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
+                        + "am force-stop " + ai.packageName + "; "
+                        + "am start --display " + displayId + " --user 0 -n '"
+                        + component + "'; sleep 2.5; "
+                        + "wm fixed-to-user-rotation -d " + displayId + " enabled; "
+                        + "wm user-rotation -d " + displayId + " lock " + lock, false);
+            }
+        }).start(), 1300);
     }
 
     private String rootOut(String cmd) {
