@@ -77,6 +77,8 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams navEdgeLp;
     private boolean navEdgeAdded = false;
     private boolean appMode = false;
+    private View transitionCover;
+    private boolean transitionAdded = false;
     private boolean overlaysHiddenForDialog = false;
     private boolean portrait = false;
     private int lastRotation = -1;
@@ -784,6 +786,31 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    private void showTransitionCover(long ms) {
+        if (transitionCover == null) {
+            transitionCover = new FrameLayout(coverCtx);
+            transitionCover.setBackgroundColor(0xFF0B1220);
+        }
+        if (!transitionAdded) {
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT, 2037,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.OPAQUE);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            try { wm.addView(transitionCover, lp); transitionAdded = true; }
+            catch (Exception ignored) { }
+        }
+        handler.postDelayed(() -> {
+            if (transitionAdded) {
+                try { wm.removeView(transitionCover); } catch (Exception ignored) { }
+                transitionAdded = false;
+            }
+        }, ms);
+    }
+
     private void checkBackToHome() {
         if (!appMode) return;
         String dump = rootOut("dumpsys activity activities");
@@ -820,7 +847,7 @@ public class LauncherService extends AccessibilityService {
 
         TextView home = makeButton("Home");
         home.setContentDescription("Beranda");
-        home.setOnClickListener(v -> showLauncher());
+        home.setOnClickListener(v -> { showTransitionCover(700); showLauncher(); });
 
         TextView recent = makeButton("Terakhir");
         recent.setContentDescription("Aplikasi terakhir");
@@ -841,6 +868,7 @@ public class LauncherService extends AccessibilityService {
                 hideRecents();
                 return;
             }
+            showTransitionCover(700);
             performGlobalAction(GLOBAL_ACTION_BACK);
             handler.postDelayed(this::checkBackToHome, 700);
         });
@@ -2058,6 +2086,7 @@ public class LauncherService extends AccessibilityService {
         hidePanel();
         hideRecents();
         appMode = true;
+        showTransitionCover(1200);
         if (launcherAdded) {
             try { wm.removeView(launcher); } catch (Exception ignored) { }
             launcherAdded = false;
@@ -2070,6 +2099,7 @@ public class LauncherService extends AccessibilityService {
         hidePanel();
         hideRecents();
         appMode = true;
+        showTransitionCover(1200);
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
         homePortrait = portrait;
