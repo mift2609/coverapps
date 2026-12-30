@@ -1983,7 +1983,13 @@ public class LauncherService extends AccessibilityService {
 
     private void showLauncher() {
         if (launcher == null) return;
+        boolean wasApp = appMode;
         appMode = false;
+        if (wasApp) {
+            runRoot("wm fixed-to-user-rotation -d " + displayId
+                    + " enabled; wm user-rotation -d " + displayId
+                    + " lock " + (portrait ? "1" : "0"), false);
+        }
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
         hideRecents();
@@ -2025,7 +2031,10 @@ public class LauncherService extends AccessibilityService {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
-        runRoot("am start --display " + displayId
+        // Lepas kunci rotasi selama app mbukak: app sing ngunci portrait
+        // ora jadi cilik/letterbox nang layar cover.
+        runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
+                + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
     }
 
