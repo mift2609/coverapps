@@ -105,6 +105,12 @@ public class LauncherService extends AccessibilityService {
     private TextView hintView;
     private boolean hintDismissed;
     private boolean torchOn;
+    private boolean nfcOn;
+    private boolean dndOn;
+    private boolean rotationLocked;
+    private int batteryPct = -1;
+    private boolean batteryCharging;
+    private TextView panelInfo;
     private TextView notifView;
     private TextView tvWifi;
     private TextView tvData;
@@ -133,6 +139,9 @@ public class LauncherService extends AccessibilityService {
     private TextView btnBt;
     private TextView btnTorch;
     private TextView btnHotspot;
+    private TextView btnNfc;
+    private TextView btnDnd;
+    private TextView btnRot;
     private boolean hotspotOn;
     private LinearLayout notifList;
     private int notifCount = 0;
@@ -658,11 +667,19 @@ public class LauncherService extends AccessibilityService {
         nav.setGravity(Gravity.CENTER);
         nav.setPadding(dp(6), dp(2), dp(6), dp(6));
 
-        TextView home = makeButton("\u2302");
+        TextView panelBtn = makeButton("Panel");
+        panelBtn.setContentDescription("Panel cepat");
+        panelBtn.setOnClickListener(v -> {
+            resetNavTimer();
+            hideDrawer();
+            showPanel();
+        });
+
+        TextView home = makeButton("Home");
         home.setContentDescription("Beranda");
         home.setOnClickListener(v -> showLauncher());
 
-        TextView recent = makeButton("|||");
+        TextView recent = makeButton("Terakhir");
         recent.setContentDescription("Aplikasi terakhir");
         recent.setOnClickListener(v -> {
             resetNavTimer();
@@ -671,7 +688,7 @@ public class LauncherService extends AccessibilityService {
             showRecents();
         });
 
-        TextView back = makeButton("\u2039");
+        TextView back = makeButton("Kembali");
         back.setContentDescription("Kembali");
         back.setOnClickListener(v -> {
             resetNavTimer();
@@ -684,9 +701,10 @@ public class LauncherService extends AccessibilityService {
             runRoot("input -d " + displayId + " keyevent KEYCODE_BACK", false);
         });
 
-        nav.addView(recent);
-        nav.addView(home);
         nav.addView(back);
+        nav.addView(home);
+        nav.addView(recent);
+        nav.addView(panelBtn);
 
         navEdge = new FrameLayout(coverCtx);
         View handle = new View(coverCtx);
@@ -776,15 +794,16 @@ public class LauncherService extends AccessibilityService {
         TextView b = new TextView(coverCtx);
         b.setText(text);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, text.startsWith("|") ? 13 : 22);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
+        b.setSingleLine(true);
         GradientDrawable nbg = new GradientDrawable();
         nbg.setCornerRadius(dp(14));
         nbg.setColor(0x55334155);
         b.setBackground(nbg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(42));
-        lp.setMargins(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
         b.setLayoutParams(lp);
         return b;
     }
@@ -838,7 +857,7 @@ public class LauncherService extends AccessibilityService {
 
         tvWifi = makeStatusIcon("WiFi");
         tvData = makeStatusIcon("Data");
-        tvAir = makeStatusIcon("Hemat");
+        tvAir = makeStatusIcon("Pswt");
         tvBt = makeStatusIcon("BT");
         icons.addView(tvWifi);
         icons.addView(tvData);
@@ -875,6 +894,13 @@ public class LauncherService extends AccessibilityService {
         if (headerClock != null) headerClock.setText(hm);
         if (headerDate != null) headerDate.setText(
                 new SimpleDateFormat("EEEE, d MMM", new Locale("id", "ID")).format(now));
+        updatePanelInfo(hm);
+    }
+
+    private void updatePanelInfo(String hm) {
+        if (panelInfo == null) return;
+        String bat = batteryPct < 0 ? "" : "  " + (batteryCharging ? "\u26A1 " : "") + batteryPct + "%";
+        panelInfo.setText(hm + bat);
     }
 
     private void updateBattery() {
@@ -888,8 +914,11 @@ public class LauncherService extends AccessibilityService {
             boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
             int pct = scale > 0 ? Math.round(level * 100f / scale) : level;
+            batteryPct = pct;
+            batteryCharging = charging;
             String txt = (charging ? "\u26A1 " : "") + pct + "%";
             if (headerBattery != null) headerBattery.setText(txt);
+            updatePanelInfo(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
         } catch (Exception ignored) { }
     }
 
@@ -902,12 +931,19 @@ public class LauncherService extends AccessibilityService {
                     + "echo D=$(settings get global mobile_data);"
                     + "echo B=$(settings get global bluetooth_on);"
                     + "echo H=$(ip -o link show swlan0 2>/dev/null"
-                    + " | grep -c LOWER_UP)");
+                    + " | grep -c LOWER_UP);"
+                    + "echo N=$(cmd nfc status 2>/dev/null | grep -c 'is enabled');"
+                    + "echo Z=$(settings get global zen_mode);"
+                    + "echo R=$(settings get system accelerometer_rotation)");
             boolean w = out.contains("W=1");
             boolean a = out.contains("A=1");
             boolean d = out.contains("D=1");
             boolean b = out.contains("B=1");
             boolean h = out.contains("H=1");
+            boolean n = out.contains("N=1");
+            String z = fieldValue(out, "Z=");
+            boolean zz = z.equals("1") || z.equals("2") || z.equals("3");
+            boolean r = fieldValue(out, "R=").equals("0");
             statusBusy = false;
             handler.post(() -> {
                 wifiOn = w;
@@ -915,9 +951,19 @@ public class LauncherService extends AccessibilityService {
                 dataOn = d;
                 btOn = b;
                 hotspotOn = h;
+                nfcOn = n;
+                dndOn = zz;
+                rotationLocked = r;
                 applyStatus();
             });
         }).start();
+    }
+
+    private String fieldValue(String out, String key) {
+        for (String line : out.split("\n")) {
+            if (line.startsWith(key)) return line.substring(key.length()).trim();
+        }
+        return "";
     }
 
     private void applyStatus() {
@@ -936,6 +982,11 @@ public class LauncherService extends AccessibilityService {
             if (btnTorch != null) styleToggle(btnTorch, "Senter", torchOn);
             if (btnHotspot != null) {
                 styleToggle(btnHotspot, "Hotspot", hotspotOn);
+            }
+            if (btnNfc != null) {
+                styleToggle(btnNfc, "NFC", nfcOn);
+                styleToggle(btnDnd, "Jangan ganggu", dndOn);
+                styleToggle(btnRot, "Kunci putar", rotationLocked);
             }
         }
     }
@@ -964,6 +1015,13 @@ public class LauncherService extends AccessibilityService {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
 
+        panelInfo = new TextView(coverCtx);
+        panelInfo.setTextColor(0xFF94A3B8);
+        panelInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        panelInfo.setPadding(0, 0, dp(8), 0);
+        panelInfo.setSingleLine(true);
+        head.addView(panelInfo);
+
         TextView close = new TextView(coverCtx);
         close.setText("Tutup");
         compactClose(close);
@@ -981,14 +1039,23 @@ public class LauncherService extends AccessibilityService {
             loadNotifications();
         });
         btnTorch = makeToggle("Senter", () -> toggleTorch());
+        btnNfc = makeToggle("NFC", () -> toggle("nfc"));
+        btnDnd = makeToggle("Jangan ganggu", () -> toggle("dnd"));
+        btnRot = makeToggle("Kunci putar", () -> toggle("rot"));
+        TextView btnLock = makeToggle("Kunci layar", () -> lockScreen());
         styleToggle(btnHotspot, "Hotspot", hotspotOn);
         styleNeutral(btnRefresh);
         styleToggle(btnTorch, "Senter", torchOn);
+        styleToggle(btnNfc, "NFC", nfcOn);
+        styleToggle(btnDnd, "Jangan ganggu", dndOn);
+        styleToggle(btnRot, "Kunci putar", rotationLocked);
+        styleNeutral(btnLock);
 
         // Grid 2 kolom, tombol gedhe ben gampang dipencet driji.
         LinearLayout content = new LinearLayout(coverCtx);
         content.setOrientation(LinearLayout.VERTICAL);
-        TextView[] toggles = {btnWifi, btnData, btnAir, btnBt, btnHotspot, btnTorch, btnRefresh};
+        TextView[] toggles = {btnWifi, btnData, btnAir, btnBt,
+                btnNfc, btnHotspot, btnTorch, btnDnd, btnRot, btnLock, btnRefresh};
         for (int i = 0; i < toggles.length; i += 2) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1091,6 +1158,18 @@ public class LauncherService extends AccessibilityService {
                 cur = airOn;
                 cmd = "cmd connectivity airplane-mode " + (cur ? "disable" : "enable");
                 break;
+            case "nfc":
+                cur = nfcOn;
+                cmd = "cmd nfc " + (cur ? "disable-nfc" : "enable-nfc");
+                break;
+            case "dnd":
+                cur = dndOn;
+                cmd = "cmd notification set_dnd " + (cur ? "off" : "on");
+                break;
+            case "rot":
+                cur = rotationLocked;
+                cmd = "settings put system accelerometer_rotation " + (cur ? "1" : "0");
+                break;
             default:
                 cur = btOn;
                 cmd = "cmd bluetooth_manager " + (cur ? "disable" : "enable");
@@ -1142,6 +1221,12 @@ public class LauncherService extends AccessibilityService {
             Log.e(TAG, "torch failed", e);
         }
         handler.postDelayed(this::refreshStatus, 600);
+    }
+
+    private void lockScreen() {
+        hidePanel();
+        hideNavButtons();
+        runRoot("input keyevent 26", false);
     }
 
     private void showPanel() {
