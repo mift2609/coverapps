@@ -2067,7 +2067,9 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void launchApp(final ActivityInfo ai) {
-        hideLauncher();
+        hidePanel();
+        hideRecents();
+        appMode = true;
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
         homePortrait = portrait;
@@ -2083,6 +2085,7 @@ public class LauncherService extends AccessibilityService {
                 + (desiredPortrait(ai) ? "1" : "0") + "; "
                 + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
+        handler.postDelayed(this::hideLauncher, 1000);
         handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_SETTLE_MS);
     }
 
