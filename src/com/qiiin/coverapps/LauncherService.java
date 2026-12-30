@@ -127,6 +127,7 @@ public class LauncherService extends AccessibilityService {
     private boolean batteryCharging;
     private TextView panelInfo;
     private TextView notifView;
+    private TextView tvClock;
     private TextView tvWifi;
     private TextView tvData;
     private TextView tvAir;
@@ -693,12 +694,13 @@ public class LauncherService extends AccessibilityService {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
         hlp.gravity = Gravity.TOP;
+        header.setVisibility(View.GONE);
         launcher.addView(header, hlp);
 
         TextView hint = new TextView(coverCtx);
         hintView = hint;
         hint.setText("\u25CF  \u25CB");
-        hint.setTextColor(0xFF94A3B8);
+        hint.setTextColor(0xFF222222);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setGravity(Gravity.CENTER);
         if (hintDismissed) hint.setVisibility(View.GONE);
@@ -717,6 +719,7 @@ public class LauncherService extends AccessibilityService {
                 FrameLayout.LayoutParams.WRAP_CONTENT);
         hgLp.gravity = Gravity.TOP;
         hgLp.topMargin = dp(110);
+        homeGrid.setVisibility(View.GONE);
         launcher.addView(homeGrid, hgLp);
 
         // Dock favorit nang ngisor, kaya launcher utama.
@@ -1002,7 +1005,7 @@ public class LauncherService extends AccessibilityService {
         statusBar = new LinearLayout(coverCtx);
         statusBar.setOrientation(LinearLayout.HORIZONTAL);
         statusBar.setGravity(Gravity.CENTER_VERTICAL);
-        statusBar.setBackgroundColor(0xCC0D1117);
+        statusBar.setBackgroundColor(0x00000000);
         statusBar.setPadding(dp(8), dp(2), dp(6), dp(2));
         statusBar.setOnTouchListener(new View.OnTouchListener() {
             float y0;
@@ -1026,18 +1029,22 @@ public class LauncherService extends AccessibilityService {
         });
 
         // Notif pill bener-bener tengah: sisi kiwa & tengah ditimbang 1:1.
+        tvClock = makeStatusIcon("");
+        tvClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tvClock.setTypeface(Typeface.DEFAULT_BOLD);
+        statusBar.addView(tvClock);
         View leftSpacer = new View(coverCtx);
         statusBar.addView(leftSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         notifView = new TextView(coverCtx);
-        notifView.setText("Notif");
+        notifView.setText("");
         notifView.setTextColor(Color.WHITE);
         notifView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         notifView.setIncludeFontPadding(false);
         notifView.setPadding(dp(6), dp(2), dp(6), dp(2));
         GradientDrawable nbg = new GradientDrawable();
         nbg.setCornerRadius(dp(10));
-        nbg.setColor(0x553B82F6);
+        nbg.setColor(0x00000000);
         notifView.setBackground(nbg);
         statusBar.addView(notifView);
 
@@ -1049,10 +1056,10 @@ public class LauncherService extends AccessibilityService {
         iconsLp.gravity = Gravity.CENTER_VERTICAL;
         statusBar.addView(icons, iconsLp);
 
-        tvWifi = makeStatusIcon("WiFi");
-        tvData = makeStatusIcon("Data");
-        tvAir = makeStatusIcon("Pswt");
-        tvBt = makeStatusIcon("BT");
+        tvWifi = makeStatusIcon("\uD83D\uDCF6");
+        tvData = makeStatusIcon("\uD83D\uDCF1");
+        tvAir = makeStatusIcon("\u2708");
+        tvBt = makeStatusIcon("\uD83D\uDD35");
         icons.addView(tvWifi);
         icons.addView(tvData);
         icons.addView(tvAir);
@@ -1065,7 +1072,7 @@ public class LauncherService extends AccessibilityService {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         t.setIncludeFontPadding(false);
         t.setPadding(dp(3), 0, dp(3), 0);
-        t.setTextColor(0xFF94A3B8);
+        t.setTextColor(0xFF222222);
         return t;
     }
 
@@ -1086,6 +1093,7 @@ public class LauncherService extends AccessibilityService {
         Date now = new Date();
         String hm = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now);
         if (headerClock != null) headerClock.setText(hm);
+        if (tvClock != null) tvClock.setText(hm.replace(":", "."));
         if (headerDate != null) headerDate.setText(
                 new SimpleDateFormat("EEEE, d MMM", new Locale("id", "ID")).format(now));
         updatePanelInfo(hm);
@@ -1163,11 +1171,11 @@ public class LauncherService extends AccessibilityService {
 
     private void applyStatus() {
         if (tvWifi != null) {
-            tvWifi.setTextColor(wifiOn ? 0xFF4ADE80 : 0xFF94A3B8);
-            tvData.setTextColor(dataOn ? 0xFF4ADE80 : 0xFF94A3B8);
-            tvAir.setTextColor(airOn ? 0xFFF87171 : 0xFF94A3B8);
-            tvBt.setTextColor(btOn ? 0xFF4ADE80 : 0xFF94A3B8);
-            notifView.setText(notifCount > 0 ? "Notif " + notifCount : "Notif");
+            tvWifi.setVisibility(wifiOn ? View.VISIBLE : View.GONE);
+            tvData.setVisibility(dataOn && !airOn ? View.VISIBLE : View.GONE);
+            tvAir.setVisibility(airOn ? View.VISIBLE : View.GONE);
+            tvBt.setVisibility(btOn ? View.VISIBLE : View.GONE);
+            notifView.setText(notifCount > 0 ? "\u2022" : "");
         }
         if (btnWifi != null) {
             styleToggle(btnWifi, "WiFi", wifiOn);
@@ -1824,7 +1832,7 @@ public class LauncherService extends AccessibilityService {
             recentsList.removeAllViews();
             TextView t = new TextView(coverCtx);
             t.setText("Menghapus aplikasi terakhir...");
-            t.setTextColor(0xFF94A3B8);
+            t.setTextColor(0xFF222222);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setPadding(dp(4), dp(10), dp(4), dp(10));
             recentsList.addView(t);
