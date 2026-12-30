@@ -339,7 +339,7 @@ public class LauncherService extends AccessibilityService {
         }
         return new Notification.Builder(this, CHANNEL)
                 .setContentTitle("CoverApps")
-                .setContentText("Launcher layar cover aktif")
+                .setContentText("Launcher layar sampul aktif")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setOngoing(true)
                 .build();
@@ -470,8 +470,8 @@ public class LauncherService extends AccessibilityService {
         launcher.addView(header, hlp);
 
         TextView hint = new TextView(coverCtx);
-        hint.setText("Swipe munggah: kabeh app   \u00b7   "
-                + "Swipe mudhun: panel cepat");
+        hint.setText("Geser ke atas: semua aplikasi   \u00b7   "
+                + "Geser ke bawah: panel cepat");
         hint.setTextColor(0xFF94A3B8);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setGravity(Gravity.CENTER);
@@ -513,7 +513,7 @@ public class LauncherService extends AccessibilityService {
         drawerHead.setPadding(dp(14), dp(30), dp(8), dp(2));
         drawerHead.setBackgroundColor(0xFF0B1220);
         drawerTitle = new TextView(coverCtx);
-        drawerTitle.setText("Kabeh App");
+        drawerTitle.setText("Semua Aplikasi");
         drawerTitle.setTextColor(Color.WHITE);
         drawerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         drawerTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -607,11 +607,11 @@ public class LauncherService extends AccessibilityService {
         nav.setPadding(dp(6), dp(2), dp(6), dp(2));
 
         TextView home = makeButton("\u2302");
-        home.setContentDescription("Home");
+        home.setContentDescription("Beranda");
         home.setOnClickListener(v -> showLauncher());
 
         TextView recent = makeButton("|||");
-        recent.setContentDescription("Recent");
+        recent.setContentDescription("Aplikasi terakhir");
         recent.setOnClickListener(v -> {
             resetNavTimer();
             // Recents bawaan Samsung ora tampil nang display cover,
@@ -620,7 +620,7 @@ public class LauncherService extends AccessibilityService {
         });
 
         TextView back = makeButton("\u2039");
-        back.setContentDescription("Back");
+        back.setContentDescription("Kembali");
         back.setOnClickListener(v -> {
             resetNavTimer();
             if (!appMode) {
@@ -954,9 +954,9 @@ public class LauncherService extends AccessibilityService {
         TextView btnPrev = makeToggle("\u23EE", () -> runRoot("input keyevent 88", false));
         TextView btnPlay = makeToggle("\u23EF", () -> runRoot("input keyevent 85", false));
         TextView btnNext = makeToggle("\u23ED", () -> runRoot("input keyevent 87", false));
-        btnPrev.setContentDescription("Musik sadurunge");
-        btnPlay.setContentDescription("Musik play pause");
-        btnNext.setContentDescription("Musik sabanjure");
+        btnPrev.setContentDescription("Musik sebelumnya");
+        btnPlay.setContentDescription("Putar atau jeda musik");
+        btnNext.setContentDescription("Musik berikutnya");
         styleNeutral(btnPrev);
         styleNeutral(btnPlay);
         styleNeutral(btnNext);
@@ -1220,15 +1220,15 @@ public class LauncherService extends AccessibilityService {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(coverCtx);
-        title.setText("Recent Apps");
+        title.setText("Aplikasi Terakhir");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setLayoutParams(new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
         TextView clear = new TextView(coverCtx);
-        clear.setText("Hapus kabeh");
-        clear.setContentDescription("Hapus kabeh recent");
+        clear.setText("Hapus semua");
+        clear.setContentDescription("Hapus semua aplikasi terakhir");
         clear.setTextColor(Color.WHITE);
         clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         clear.setGravity(Gravity.CENTER);
@@ -1289,7 +1289,7 @@ public class LauncherService extends AccessibilityService {
         }
         recentsList.removeAllViews();
         TextView loading = new TextView(coverCtx);
-        loading.setText("Memuat recent apps...");
+        loading.setText("Memuat aplikasi terakhir...");
         loading.setTextColor(0xFF94A3B8);
         loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         loading.setPadding(dp(4), dp(10), dp(4), dp(10));
@@ -1415,7 +1415,7 @@ public class LauncherService extends AccessibilityService {
         recentsList.removeAllViews();
         if (items.isEmpty()) {
             TextView empty = new TextView(coverCtx);
-            empty.setText("Tidak ada recent apps");
+            empty.setText("Tidak ada aplikasi terakhir");
             empty.setTextColor(0xFF94A3B8);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             empty.setPadding(dp(4), dp(10), dp(4), dp(10));
@@ -1491,7 +1491,7 @@ public class LauncherService extends AccessibilityService {
         if (recentsList != null) {
             recentsList.removeAllViews();
             TextView t = new TextView(coverCtx);
-            t.setText("Ngapus recent apps...");
+            t.setText("Menghapus aplikasi terakhir...");
             t.setTextColor(0xFF94A3B8);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setPadding(dp(4), dp(10), dp(4), dp(10));
@@ -1579,7 +1579,7 @@ public class LauncherService extends AccessibilityService {
     private void populateGrid() {
         refreshApps();
         if (drawerTitle != null) {
-            drawerTitle.setText("Kabeh App (" + entries.size() + ")");
+            drawerTitle.setText("Semua Aplikasi (" + entries.size() + ")");
         }
         populateDock();
         grid.removeAllViews();
