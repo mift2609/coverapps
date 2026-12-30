@@ -804,7 +804,7 @@ public class LauncherService extends AccessibilityService {
                 hideRecents();
                 return;
             }
-            runRoot("input -d " + displayId + " keyevent KEYCODE_BACK", false);
+            showLauncher();
         });
 
         nav.addView(back);
@@ -1274,7 +1274,6 @@ public class LauncherService extends AccessibilityService {
                 cmd = "cmd notification set_dnd " + (cur ? "off" : "on");
                 break;
             case "rot":
-                appRotated = false;
                 cur = rotationLocked;
                 cmd = "wm user-rotation -d " + displayId
                         + " lock " + (cur ? "0" : "1");
@@ -1984,13 +1983,7 @@ public class LauncherService extends AccessibilityService {
 
     private void showLauncher() {
         if (launcher == null) return;
-        boolean wasApp = appMode;
         appMode = false;
-        if (wasApp && appRotated) {
-            appRotated = false;
-            runRoot("wm user-rotation -d " + displayId
-                    + " lock " + (homePortrait ? "1" : "0"), false);
-        }
         handler.removeCallbacks(hideNavRunnable);
         hidePanel();
         hideRecents();
@@ -2028,58 +2021,19 @@ public class LauncherService extends AccessibilityService {
         raiseStatus();
     }
 
-    private boolean appRotated;
-    private boolean homePortrait;
-
     private void launchApp(final ActivityInfo ai) {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
-        homePortrait = portrait;
-        appRotated = false;
-        int so = ai.screenOrientation;
-        boolean wantPortrait = so == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                || so == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-                || so == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-                || so == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
-        boolean wantLandscape = so == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                || so == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-                || so == ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-                || so == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
-        String rotCmd = "";
-        if (wantPortrait && !portrait) {
-            rotCmd = "wm user-rotation -d " + displayId + " lock 1; ";
-            appRotated = true;
-        } else if (wantLandscape && portrait) {
-            rotCmd = "wm user-rotation -d " + displayId + " lock 0; ";
-            appRotated = true;
-        }
-        Log.d(TAG, "launch orient=" + so + " portrait=" + portrait);
-        runRoot(rotCmd + "am start --display " + displayId
-                + " --user 0 -n '" + component + "'", true);
-        handler.postDelayed(() -> new Thread(() -> {
-            if (!appMode || appRotated) return;
-            String cfg = rootOut("dumpsys activity activities"
-                    + " | grep -m1 -A30 'topResumedActivity='"
-                    + " | grep -m1 'CurrentConfiguration='");
-            if (cfg.isEmpty()) return;
-            Display d = dm == null ? null : dm.getDisplay(displayId);
-            if (d == null) return;
-            int r = d.getRotation();
-            boolean dispPortrait = r == android.view.Surface.ROTATION_90
-                    || r == android.view.Surface.ROTATION_270;
-            boolean cfgPortrait = cfg.contains(" port ");
-            boolean cfgLandscape = cfg.contains(" land ");
-            Log.d(TAG, "letterbox cfgPort=" + cfgPortrait
-                    + " dispPort=" + dispPortrait);
-            if (cfgPortrait && !dispPortrait) {
-                appRotated = true;
-                runRoot("wm user-rotation -d " + displayId + " lock 1", false);
-            } else if (cfgLandscape && dispPortrait) {
-                appRotated = true;
-                runRoot("wm user-rotation -d " + displayId + " lock 0", false);
-            }
-        }).start(), 1200);
+        int lock = portrait ? 1 : 0;
+        // Kunci rotasi dilepas bentar pas app start biar app ora
+        // di-letterbox cilik, langsung dikunci lagi sesuai rotasi pilihan
+        // user (layar ora melipir/ngikut orientasi app).
+        runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
+                + "am start --display " + displayId
+                + " --user 0 -n '" + component + "'; sleep 0.35; "
+                + "wm fixed-to-user-rotation -d " + displayId + " enabled; "
+                + "wm user-rotation -d " + displayId + " lock " + lock, true);
     }
 
     private String rootOut(String cmd) {
