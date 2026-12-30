@@ -897,7 +897,6 @@ public class LauncherService extends AccessibilityService {
         nav.addView(recent);
         nav.addView(home);
         nav.addView(back);
-        nav.addView(panelBtn);
 
         navEdge = new FrameLayout(coverCtx);
         View handle = new View(coverCtx);
