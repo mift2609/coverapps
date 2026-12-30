@@ -140,6 +140,10 @@ public class LauncherService extends AccessibilityService {
     private FrameLayout panel;
     private WindowManager.LayoutParams panelLp;
     private boolean panelAdded = false;
+    private boolean panelNotifMode = false;
+    private TextView panelTitle;
+    private LinearLayout quickSection;
+    private LinearLayout notifSection;
     private FrameLayout recents;
     private WindowManager.LayoutParams recentsLp;
     private boolean recentsAdded = false;
@@ -530,13 +534,15 @@ public class LauncherService extends AccessibilityService {
                     float dy = ev.getY() - downY;
                     float dx = ev.getX() - downX;
                     if (!opened && Math.abs(dy) > Math.abs(dx)) {
-                        if (downY < dp(48) && dy > dp(14)) {
+                        if (dy > dp(14)) {
                             opened = true;
                             if (drawer != null
                                     && drawer.getVisibility() == View.VISIBLE) {
                                 hideDrawer();
+                            } else if (downY < dp(48)) {
+                                showPanel(downX < getWidth() / 2f);
                             } else {
-                                showPanel();
+                                showPanel(true);
                             }
                             return true;
                         }
@@ -571,12 +577,28 @@ public class LauncherService extends AccessibilityService {
                     downY = ev.getY();
                     downX = ev.getX();
                     break;
-                case MotionEvent.ACTION_MOVE:
-                    if (downY < dp(52)
-                            && downY - ev.getY() > dp(14)
-                            && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
+                case MotionEvent.ACTION_MOVE: {
+                    float dy = ev.getY() - downY;
+                    float dx = ev.getX() - downX;
+                    if (dy < -dp(36) && Math.abs(dy) > Math.abs(dx)) {
                         hidePanel();
                         hideRecents();
+                        return true;
+                    }
+                    if (Math.abs(dx) > dp(48) && Math.abs(dx) > Math.abs(dy)) {
+                        if (panelNotifMode && dx > 0) setPanelMode(false);
+                        else if (!panelNotifMode && dx < 0) setPanelMode(true);
+                        downX = ev.getX();
+                        downY = ev.getY();
+                        return true;
+                    }
+                    break;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (downY > getHeight() - dp(64)
+                            && Math.abs(ev.getY() - downY) < dp(12)
+                            && Math.abs(ev.getX() - downX) < dp(12)) {
+                        hidePanel();
                         return true;
                     }
                     break;
@@ -979,15 +1001,19 @@ public class LauncherService extends AccessibilityService {
         statusBar.setPadding(dp(8), dp(2), dp(6), dp(2));
         statusBar.setOnTouchListener(new View.OnTouchListener() {
             float y0;
+            float x0;
 
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
                 if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     y0 = ev.getY();
+                    x0 = ev.getX();
                     return true;
                 }
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
-                    if (ev.getY() - y0 > -dp(20)) showPanel();
+                    if (ev.getY() - y0 > -dp(20)) {
+                        showPanel(x0 < v.getWidth() / 2f);
+                    }
                     return true;
                 }
                 return true;
@@ -1171,7 +1197,8 @@ public class LauncherService extends AccessibilityService {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = new TextView(coverCtx);
+        panelTitle = new TextView(coverCtx);
+        TextView title = panelTitle;
         title.setText("Panel Cepat");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -1218,6 +1245,9 @@ public class LauncherService extends AccessibilityService {
         // Grid 2 kolom, tombol gedhe ben gampang dipencet driji.
         LinearLayout content = new LinearLayout(coverCtx);
         content.setOrientation(LinearLayout.VERTICAL);
+        quickSection = new LinearLayout(coverCtx);
+        quickSection.setOrientation(LinearLayout.VERTICAL);
+        content.addView(quickSection);
         TextView[] toggles = {btnWifi, btnData, btnAir, btnBt,
                 btnNfc, btnHotspot, btnTorch, btnDnd, btnRot, btnLock, btnRefresh};
         for (int i = 0; i < toggles.length; i += 2) {
@@ -1225,7 +1255,7 @@ public class LauncherService extends AccessibilityService {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.addView(toggles[i]);
             if (i + 1 < toggles.length) row.addView(toggles[i + 1]);
-            content.addView(row);
+            quickSection.addView(row);
         }
 
         TextView musicTitle = new TextView(coverCtx);
@@ -1233,7 +1263,7 @@ public class LauncherService extends AccessibilityService {
         musicTitle.setTextColor(0xFF94A3B8);
         musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         musicTitle.setPadding(dp(4), dp(8), dp(4), dp(2));
-        content.addView(musicTitle);
+        quickSection.addView(musicTitle);
         LinearLayout musicRow = new LinearLayout(coverCtx);
         musicRow.setOrientation(LinearLayout.HORIZONTAL);
         TextView btnPrev = makeToggle("\u23EE", () -> runRoot("input keyevent 88", false));
@@ -1248,18 +1278,21 @@ public class LauncherService extends AccessibilityService {
         musicRow.addView(btnPrev);
         musicRow.addView(btnPlay);
         musicRow.addView(btnNext);
-        content.addView(musicRow);
+        quickSection.addView(musicRow);
 
+        notifSection = new LinearLayout(coverCtx);
+        notifSection.setOrientation(LinearLayout.VERTICAL);
+        content.addView(notifSection);
         TextView notifTitle = new TextView(coverCtx);
         notifTitle.setText("Notifikasi");
         notifTitle.setTextColor(0xFF94A3B8);
         notifTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         notifTitle.setPadding(dp(4), dp(8), dp(4), dp(2));
-        content.addView(notifTitle);
+        notifSection.addView(notifTitle);
 
         notifList = new LinearLayout(coverCtx);
         notifList.setOrientation(LinearLayout.VERTICAL);
-        content.addView(notifList);
+        notifSection.addView(notifList);
 
         ScrollView nsv = new ScrollView(coverCtx);
         nsv.setVerticalScrollBarEnabled(true);
@@ -1395,8 +1428,18 @@ public class LauncherService extends AccessibilityService {
         runRoot("input keyevent 26", false);
     }
 
-    private void showPanel() {
+    private void setPanelMode(boolean notif) {
+        panelNotifMode = notif;
+        if (panelTitle != null) panelTitle.setText(notif ? "Notifikasi" : "Panel Cepat");
+        if (quickSection != null) quickSection.setVisibility(notif ? View.GONE : View.VISIBLE);
+        if (notifSection != null) notifSection.setVisibility(notif ? View.VISIBLE : View.GONE);
+    }
+
+    private void showPanel() { showPanel(false); }
+
+    private void showPanel(boolean notif) {
         if (panel == null) return;
+        setPanelMode(notif);
         dismissHint();
         if (panelAdded) {
             try { wm.removeView(panel); } catch (Exception ignored) { }
