@@ -96,11 +96,11 @@ public class LauncherService extends AccessibilityService {
     private LinearLayout statusBar;
     private WindowManager.LayoutParams statusLp;
     private boolean statusAdded = false;
-    private TextView clockView;
     private TextView headerClock;
     private TextView headerDate;
     private TextView headerBattery;
-    private TextView tvBattery;
+    private TextView hintView;
+    private boolean hintDismissed;
     private boolean torchOn;
     private TextView notifView;
     private TextView tvWifi;
@@ -222,6 +222,7 @@ public class LauncherService extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        navLp.y = -dp(4);
 
         navEdgeLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -470,11 +471,13 @@ public class LauncherService extends AccessibilityService {
         launcher.addView(header, hlp);
 
         TextView hint = new TextView(coverCtx);
+        hintView = hint;
         hint.setText("Geser ke atas: semua aplikasi   \u00b7   "
                 + "Geser ke bawah: panel cepat");
         hint.setTextColor(0xFF94A3B8);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setGravity(Gravity.CENTER);
+        if (hintDismissed) hint.setVisibility(View.GONE);
         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -522,16 +525,7 @@ public class LauncherService extends AccessibilityService {
         drawerHead.addView(drawerTitle);
         TextView drawerClose = new TextView(coverCtx);
         drawerClose.setText("Tutup");
-        drawerClose.setTextColor(Color.WHITE);
-        drawerClose.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        drawerClose.setGravity(Gravity.CENTER);
-        drawerClose.setPadding(dp(18), dp(10), dp(18), dp(10));
-        drawerClose.setMinHeight(dp(48));
-        drawerClose.setMinWidth(dp(110));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setCornerRadius(dp(12));
-        cbg.setColor(0xFF334155);
-        drawerClose.setBackground(cbg);
+        compactClose(drawerClose);
         drawerClose.setOnClickListener(v -> hideDrawer());
         drawerHead.addView(drawerClose);
         FrameLayout.LayoutParams dhLp = new FrameLayout.LayoutParams(
@@ -543,10 +537,11 @@ public class LauncherService extends AccessibilityService {
         ScrollView sv = new ScrollView(coverCtx);
         launcherScroll = sv;
         sv.setFillViewport(true);
-        sv.setVerticalScrollBarEnabled(false);
+        sv.setVerticalScrollBarEnabled(true);
+        sv.setScrollbarFadingEnabled(false);
         grid = new LinearLayout(coverCtx);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(6), dp(86), dp(6), dp(10));
+        grid.setPadding(dp(6), dp(72), dp(6), dp(64));
         sv.addView(grid, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -561,6 +556,7 @@ public class LauncherService extends AccessibilityService {
 
     private void showDrawer() {
         if (drawer == null) return;
+        dismissHint();
         populateGrid();
         drawer.setVisibility(View.VISIBLE);
         if (launcherScroll != null) {
@@ -570,6 +566,12 @@ public class LauncherService extends AccessibilityService {
 
     private void hideDrawer() {
         if (drawer != null) drawer.setVisibility(View.GONE);
+    }
+
+    private void dismissHint() {
+        if (hintDismissed) return;
+        hintDismissed = true;
+        if (hintView != null) hintView.setVisibility(View.GONE);
     }
 
     private class SwipeDownNavLayout extends LinearLayout {
@@ -603,7 +605,6 @@ public class LauncherService extends AccessibilityService {
         nav = new SwipeDownNavLayout(coverCtx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setBackgroundColor(0x990D1117);
         nav.setPadding(dp(6), dp(2), dp(6), dp(2));
 
         TextView home = makeButton("\u2302");
@@ -759,15 +760,9 @@ public class LauncherService extends AccessibilityService {
             }
         });
 
-        clockView = new TextView(coverCtx);
-        clockView.setTextColor(Color.WHITE);
-        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        clockView.setIncludeFontPadding(false);
-        statusBar.addView(clockView);
-
-        View spacer1 = new View(coverCtx);
-        spacer1.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        statusBar.addView(spacer1);
+        // Notif pill bener-bener tengah: sisi kiwa & tengah ditimbang 1:1.
+        View leftSpacer = new View(coverCtx);
+        statusBar.addView(leftSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
         notifView = new TextView(coverCtx);
         notifView.setText("Notif");
@@ -781,21 +776,19 @@ public class LauncherService extends AccessibilityService {
         notifView.setBackground(nbg);
         statusBar.addView(notifView);
 
-        View spacer2 = new View(coverCtx);
-        spacer2.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        statusBar.addView(spacer2);
+        LinearLayout icons = new LinearLayout(coverCtx);
+        icons.setOrientation(LinearLayout.HORIZONTAL);
+        icons.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        statusBar.addView(icons, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        tvBattery = makeStatusIcon("--%");
-        tvBattery.setTextColor(0xFF4ADE80);
-        statusBar.addView(tvBattery);
         tvWifi = makeStatusIcon("WiFi");
         tvData = makeStatusIcon("Data");
-        tvAir = makeStatusIcon("Pswt");
+        tvAir = makeStatusIcon("Hemat");
         tvBt = makeStatusIcon("BT");
-        statusBar.addView(tvWifi);
-        statusBar.addView(tvData);
-        statusBar.addView(tvAir);
-        statusBar.addView(tvBt);
+        icons.addView(tvWifi);
+        icons.addView(tvData);
+        icons.addView(tvAir);
+        icons.addView(tvBt);
     }
 
     private TextView makeStatusIcon(String text) {
@@ -804,14 +797,26 @@ public class LauncherService extends AccessibilityService {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         t.setIncludeFontPadding(false);
         t.setPadding(dp(3), 0, dp(3), 0);
-        t.setTextColor(0xFF64748B);
+        t.setTextColor(0xFF94A3B8);
         return t;
+    }
+
+    private void compactClose(TextView b) {
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setMinHeight(dp(34));
+        b.setMinWidth(dp(76));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(10));
+        bg.setColor(0xFF334155);
+        b.setBackground(bg);
     }
 
     private void updateClock() {
         Date now = new Date();
         String hm = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now);
-        if (clockView != null) clockView.setText(hm);
         if (headerClock != null) headerClock.setText(hm);
         if (headerDate != null) headerDate.setText(
                 new SimpleDateFormat("EEEE, d MMM", new Locale("id", "ID")).format(now));
@@ -830,7 +835,6 @@ public class LauncherService extends AccessibilityService {
             int pct = scale > 0 ? Math.round(level * 100f / scale) : level;
             String txt = (charging ? "\u26A1 " : "") + pct + "%";
             if (headerBattery != null) headerBattery.setText(txt);
-            if (tvBattery != null) tvBattery.setText(txt);
         } catch (Exception ignored) { }
     }
 
@@ -863,10 +867,10 @@ public class LauncherService extends AccessibilityService {
 
     private void applyStatus() {
         if (tvWifi != null) {
-            tvWifi.setTextColor(wifiOn ? 0xFF4ADE80 : 0xFF64748B);
-            tvData.setTextColor(dataOn ? 0xFF4ADE80 : 0xFF64748B);
-            tvAir.setTextColor(airOn ? 0xFFF87171 : 0xFF64748B);
-            tvBt.setTextColor(btOn ? 0xFF4ADE80 : 0xFF64748B);
+            tvWifi.setTextColor(wifiOn ? 0xFF4ADE80 : 0xFF94A3B8);
+            tvData.setTextColor(dataOn ? 0xFF4ADE80 : 0xFF94A3B8);
+            tvAir.setTextColor(airOn ? 0xFFF87171 : 0xFF94A3B8);
+            tvBt.setTextColor(btOn ? 0xFF4ADE80 : 0xFF94A3B8);
             notifView.setText(notifCount > 0 ? "Notif " + notifCount : "Notif");
         }
         if (btnWifi != null) {
@@ -907,16 +911,7 @@ public class LauncherService extends AccessibilityService {
 
         TextView close = new TextView(coverCtx);
         close.setText("Tutup");
-        close.setTextColor(Color.WHITE);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(18), dp(10), dp(18), dp(10));
-        close.setMinHeight(dp(48));
-        close.setMinWidth(dp(110));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setCornerRadius(dp(12));
-        cbg.setColor(0xFF334155);
-        close.setBackground(cbg);
+        compactClose(close);
         close.setOnClickListener(v -> hidePanel());
         head.addView(close);
         box.addView(head);
@@ -981,7 +976,8 @@ public class LauncherService extends AccessibilityService {
         content.addView(notifList);
 
         ScrollView nsv = new ScrollView(coverCtx);
-        nsv.setVerticalScrollBarEnabled(false);
+        nsv.setVerticalScrollBarEnabled(true);
+        nsv.setScrollbarFadingEnabled(false);
         nsv.addView(content, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -999,8 +995,8 @@ public class LauncherService extends AccessibilityService {
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
         b.setSingleLine(true);
-        b.setPadding(dp(6), dp(14), dp(6), dp(14));
-        b.setMinHeight(dp(56));
+        b.setPadding(dp(6), dp(8), dp(6), dp(8));
+        b.setMinHeight(dp(44));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
@@ -1095,6 +1091,7 @@ public class LauncherService extends AccessibilityService {
 
     private void showPanel() {
         if (panel == null) return;
+        dismissHint();
         if (panelAdded) {
             try { wm.removeView(panel); } catch (Exception ignored) { }
             panelAdded = false;
@@ -1234,13 +1231,12 @@ public class LauncherService extends AccessibilityService {
         clear.setText("Hapus semua");
         clear.setContentDescription("Hapus semua aplikasi terakhir");
         clear.setTextColor(Color.WHITE);
-        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         clear.setGravity(Gravity.CENTER);
-        clear.setPadding(dp(14), dp(10), dp(14), dp(10));
-        clear.setMinHeight(dp(48));
-        clear.setMinWidth(dp(130));
+        clear.setPadding(dp(10), dp(6), dp(10), dp(6));
+        clear.setMinHeight(dp(34));
         GradientDrawable hbg = new GradientDrawable();
-        hbg.setCornerRadius(dp(12));
+        hbg.setCornerRadius(dp(10));
         hbg.setColor(0xFF991B1B);
         clear.setBackground(hbg);
         clear.setOnClickListener(v -> clearRecents());
@@ -1252,16 +1248,7 @@ public class LauncherService extends AccessibilityService {
         head.addView(clear);
         TextView close = new TextView(coverCtx);
         close.setText("Tutup");
-        close.setTextColor(Color.WHITE);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(18), dp(10), dp(18), dp(10));
-        close.setMinHeight(dp(48));
-        close.setMinWidth(dp(110));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setCornerRadius(dp(12));
-        cbg.setColor(0xFF334155);
-        close.setBackground(cbg);
+        compactClose(close);
         close.setOnClickListener(v -> {
             // Recent kosong: ora ana app sing dibaleni, tampilke launcher
             // tinimbang SubHome ireng.
@@ -1272,7 +1259,8 @@ public class LauncherService extends AccessibilityService {
         box.addView(head);
 
         ScrollView rsv = new ScrollView(coverCtx);
-        rsv.setVerticalScrollBarEnabled(false);
+        rsv.setVerticalScrollBarEnabled(true);
+        rsv.setScrollbarFadingEnabled(false);
         recentsList = new LinearLayout(coverCtx);
         recentsList.setOrientation(LinearLayout.VERTICAL);
         rsv.addView(recentsList, new FrameLayout.LayoutParams(
