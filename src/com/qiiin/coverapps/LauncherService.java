@@ -2074,7 +2074,10 @@ public class LauncherService extends AccessibilityService {
         java.util.regex.Matcher tm = Pattern
                 .compile("topResumedActivity=ActivityRecord\\{[^}]*u0 (\\S+)")
                 .matcher(section);
-        if (!tm.find() || !tm.group(1).equals(lastComponent)) {
+        String topComp = tm.find() ? tm.group(1) : "";
+        String lastPkg = lastComponent.substring(0, lastComponent.indexOf('/'));
+        String topPkg = topComp.contains("/") ? topComp.substring(0, topComp.indexOf('/')) : topComp;
+        if (!topComp.equals(lastComponent) && !topPkg.equals(lastPkg)) {
             if (orientationRetries++ < ORIENTATION_MAX_RETRIES) {
                 handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_RETRY_MS);
             } else {
