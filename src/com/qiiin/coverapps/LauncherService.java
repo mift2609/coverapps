@@ -187,24 +187,34 @@ public class LauncherService extends AccessibilityService {
         }
     };
 
+    private String lastWinDump;
+
     private void checkPermissionDialog() {
         if (wm == null) return;
         boolean showing = false;
         try {
             List<AccessibilityWindowInfo> wins = getWindows();
+            StringBuilder dump = new StringBuilder();
             if (wins != null) {
                 for (AccessibilityWindowInfo w : wins) {
                     if (w == null) continue;
-                    if (android.os.Build.VERSION.SDK_INT >= 33
-                            && w.getDisplayId() != displayId) continue;
+                    int disp = android.os.Build.VERSION.SDK_INT >= 33
+                            ? w.getDisplayId() : -1;
                     AccessibilityNodeInfo root = w.getRoot();
-                    if (root == null) continue;
-                    CharSequence p = root.getPackageName();
-                    if (p != null && p.toString().contains("permissioncontroller")) {
+                    String p = root == null ? null
+                            : (root.getPackageName() == null ? null
+                            : root.getPackageName().toString());
+                    dump.append(disp).append(':').append(p == null ? "null" : p)
+                            .append('/').append(w.getTitle()).append(' ');
+                    if (disp != displayId) continue;
+                    if (p != null && p.contains("permissioncontroller")) {
                         showing = true;
-                        break;
                     }
                 }
+            }
+            if (!dump.toString().equals(lastWinDump)) {
+                lastWinDump = dump.toString();
+                Log.d(TAG, "wins " + lastWinDump);
             }
         } catch (Exception e) {
             Log.e(TAG, "check dialog failed", e);
