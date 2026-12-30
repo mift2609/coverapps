@@ -123,6 +123,8 @@ public class LauncherService extends AccessibilityService {
     private TextView btnAir;
     private TextView btnBt;
     private TextView btnTorch;
+    private TextView btnHotspot;
+    private boolean hotspotOn;
     private LinearLayout notifList;
     private int notifCount = 0;
 
@@ -727,17 +729,21 @@ public class LauncherService extends AccessibilityService {
             String out = rootOut("echo W=$(settings get global wifi_on);"
                     + "echo A=$(settings get global airplane_mode_on);"
                     + "echo D=$(settings get global mobile_data);"
-                    + "echo B=$(settings get global bluetooth_on)");
+                    + "echo B=$(settings get global bluetooth_on);"
+                    + "echo H=$(ip -o link show swlan0 2>/dev/null"
+                    + " | grep -c LOWER_UP)");
             boolean w = out.contains("W=1");
             boolean a = out.contains("A=1");
             boolean d = out.contains("D=1");
             boolean b = out.contains("B=1");
+            boolean h = out.contains("H=1");
             statusBusy = false;
             handler.post(() -> {
                 wifiOn = w;
                 airOn = a;
                 dataOn = d;
                 btOn = b;
+                hotspotOn = h;
                 applyStatus();
             });
         }).start();
@@ -757,6 +763,9 @@ public class LauncherService extends AccessibilityService {
             styleToggle(btnAir, "Pesawat", airOn);
             styleToggle(btnBt, "Bluetooth", btOn);
             if (btnTorch != null) styleToggle(btnTorch, "Senter", torchOn);
+            if (btnHotspot != null) {
+                styleToggle(btnHotspot, "Hotspot", hotspotOn);
+            }
         }
     }
 
@@ -804,22 +813,13 @@ public class LauncherService extends AccessibilityService {
         btnData = makeToggle("Data", () -> toggle("data"));
         btnAir = makeToggle("Pesawat", () -> toggle("air"));
         btnBt = makeToggle("Bluetooth", () -> toggle("bt"));
-        TextView btnHotspot = makeToggle("Hotspot", () -> {
-            hidePanel();
-            // Launcher kudu didhelikake kaya launchApp, yen ora overlay
-            // launcher nutupi setelan tether lan hotspot ora isa ditoggle.
-            hideLauncher();
-            lastComponent =
-                    "com.android.settings/.Settings$WifiTetherSettingsActivity";
-            runRoot("am start --display " + displayId
-                    + " --user 0 -n '" + lastComponent + "'", true);
-        });
+        btnHotspot = makeToggle("Hotspot", () -> toggleHotspot());
         TextView btnRefresh = makeToggle("Segarkan", () -> {
             refreshStatus();
             loadNotifications();
         });
         btnTorch = makeToggle("Senter", () -> toggleTorch());
-        styleNeutral(btnHotspot);
+        styleToggle(btnHotspot, "Hotspot", hotspotOn);
         styleNeutral(btnRefresh);
         styleToggle(btnTorch, "Senter", torchOn);
 
@@ -935,6 +935,22 @@ public class LauncherService extends AccessibilityService {
         }
         runRoot(cmd, false);
         handler.postDelayed(this::refreshStatus, 1200);
+    }
+
+    // Hotspot langsung on/off saka panel, tanpa Pengaturan.
+    // TetherMain mlaku minangka root liwat app_process lan nelpon
+    // TetheringManager nganggo SSID/password sing wis kesimpen.
+    private void toggleHotspot() {
+        final String action = hotspotOn ? "stop" : "start";
+        // Optimistis: label langsung owah, refreshStatus mbenerke
+        // miturut kahanan interface swlan0 sing tenan.
+        hotspotOn = !hotspotOn;
+        applyStatus();
+        runRoot("CLASSPATH=$(pm path " + getPackageName()
+                + " | cut -d: -f2) app_process /system/bin"
+                + " com.qiiin.coverapps.TetherMain " + action, false);
+        handler.postDelayed(this::refreshStatus, 2500);
+        handler.postDelayed(this::refreshStatus, 6000);
     }
 
     private void toggleTorch() {
