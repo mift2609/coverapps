@@ -75,6 +75,10 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams navEdgeLp;
     private boolean navEdgeAdded = false;
     private boolean appMode = false;
+    private String lastComponent;
+    private LinearLayout headerView;
+    private ScrollView launcherScroll;
+    private boolean recentsEmpty;
 
     private final Runnable hideNavRunnable = new Runnable() {
         @Override
@@ -280,7 +284,10 @@ public class LauncherService extends AccessibilityService {
                 if (state == Display.STATE_ON && lastDisplayState != Display.STATE_ON) {
                     runRoot("wm dismiss-keyguard", false);
                     if (!appMode) showLauncher();
-                    else raiseStatus();
+                    else {
+                        raiseStatus();
+                        restoreAppAfterWake();
+                    }
                 }
                 lastDisplayState = state;
             }
@@ -380,7 +387,7 @@ public class LauncherService extends AccessibilityService {
                     downX = ev.getX();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if ((downY < dp(52) || downY > getHeight() - dp(90))
+                    if (downY < dp(52)
                             && downY - ev.getY() > dp(14)
                             && Math.abs(ev.getY() - downY) > Math.abs(ev.getX() - downX)) {
                         hidePanel();
@@ -400,7 +407,8 @@ public class LauncherService extends AccessibilityService {
                 new int[]{0xFF0B1220, 0xFF111827, 0xFF1E1B4B});
         launcher.setBackground(bg);
 
-        LinearLayout header = new LinearLayout(coverCtx);
+        headerView = new LinearLayout(coverCtx);
+        LinearLayout header = headerView;
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(34), dp(14), dp(4));
@@ -437,6 +445,15 @@ public class LauncherService extends AccessibilityService {
         launcher.addView(header, hlp);
 
         ScrollView sv = new ScrollView(coverCtx);
+        launcherScroll = sv;
+        // Header ana ing mburi grid (padding nduwur grid transparan);
+        // ndhelikake pas grid discroll ben ora tumpang tindih karo ikon.
+        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (headerView != null) {
+                headerView.setVisibility(
+                        y > dp(24) ? View.INVISIBLE : View.VISIBLE);
+            }
+        });
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
 
@@ -745,7 +762,7 @@ public class LauncherService extends AccessibilityService {
 
     private void buildPanel() {
         panel = new SwipeUpFrameLayout(coverCtx);
-        panel.setBackgroundColor(0xE60D1117);
+        panel.setBackgroundColor(0xFF0D1117);
         panel.setClickable(true);
 
         LinearLayout box = new LinearLayout(coverCtx);
@@ -789,8 +806,13 @@ public class LauncherService extends AccessibilityService {
         btnBt = makeToggle("Bluetooth", () -> toggle("bt"));
         TextView btnHotspot = makeToggle("Hotspot", () -> {
             hidePanel();
+            // Launcher kudu didhelikake kaya launchApp, yen ora overlay
+            // launcher nutupi setelan tether lan hotspot ora isa ditoggle.
+            hideLauncher();
+            lastComponent =
+                    "com.android.settings/.Settings$WifiTetherSettingsActivity";
             runRoot("am start --display " + displayId
-                    + " -n 'com.android.settings/.Settings$WifiTetherSettingsActivity'", false);
+                    + " --user 0 -n '" + lastComponent + "'", true);
         });
         TextView btnRefresh = makeToggle("Segarkan", () -> {
             refreshStatus();
@@ -1060,7 +1082,7 @@ public class LauncherService extends AccessibilityService {
 
     private void buildRecents() {
         recents = new SwipeUpFrameLayout(coverCtx);
-        recents.setBackgroundColor(0xF20D1117);
+        recents.setBackgroundColor(0xFF0D1117);
         recents.setClickable(true);
 
         LinearLayout box = new LinearLayout(coverCtx);
@@ -1112,7 +1134,12 @@ public class LauncherService extends AccessibilityService {
         cbg.setCornerRadius(dp(12));
         cbg.setColor(0xFF334155);
         close.setBackground(cbg);
-        close.setOnClickListener(v -> hideRecents());
+        close.setOnClickListener(v -> {
+            // Recent kosong: ora ana app sing dibaleni, tampilke launcher
+            // tinimbang SubHome ireng.
+            if (recentsEmpty) showLauncher();
+            else hideRecents();
+        });
         head.addView(close);
         box.addView(head);
 
@@ -1259,6 +1286,7 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void renderRecents(List<Entry> items) {
+        recentsEmpty = items.isEmpty();
         if (recentsList == null) return;
         recentsList.removeAllViews();
         if (items.isEmpty()) {
@@ -1462,6 +1490,48 @@ public class LauncherService extends AccessibilityService {
         }
     }
 
+    // Sakwise turu, Samsung nggawa SubHome (ireng) menyang ngarep lan
+    // task app dadi visible=false, dadi layar mung ireng + status bar.
+    // Balekke task app pungkasan menyang ngarep (am start ing task sing
+    // isih ana mung nggawa menyang ngarep, ora miwiti maneh activity).
+    // Nek task-e wis ora ana, tampilke launcher tinimbang ireng.
+    private void restoreAppAfterWake() {
+        final String comp = lastComponent;
+        if (comp == null) {
+            handler.postDelayed(this::showLauncher, 600);
+            return;
+        }
+        new Thread(() -> {
+            try { Thread.sleep(700); } catch (InterruptedException ignored) { }
+            String dump = rootOut("dumpsys activity activities");
+            String section = dump;
+            int start = dump.indexOf("Display #1");
+            if (start >= 0) {
+                int end = dump.indexOf("\nDisplay #", start + 1);
+                section = end > start ? dump.substring(start, end)
+                        : dump.substring(start);
+            }
+            String top = "";
+            for (String line : section.split("\n")) {
+                if (line.contains("topResumedActivity=")) {
+                    top = line;
+                    break;
+                }
+            }
+            if (!top.contains("SubHomeActivity")) return;
+            String pkg = comp.contains("/")
+                    ? comp.substring(0, comp.indexOf('/')) : comp;
+            if (section.contains(pkg)) {
+                String out = rootOut("am start --display " + displayId
+                        + " --user 0 -n '" + comp + "'");
+                Log.d(TAG, "restore after wake " + comp + " out=" + out);
+                handler.post(this::raiseStatus);
+            } else {
+                handler.post(this::showLauncher);
+            }
+        }).start();
+    }
+
     private void raiseStatus() {
         if (statusBar == null) return;
         if (statusAdded) {
@@ -1492,6 +1562,10 @@ public class LauncherService extends AccessibilityService {
             launcherAdded = false;
         }
         populateGrid();
+        if (headerView != null) headerView.setVisibility(View.VISIBLE);
+        if (launcherScroll != null) {
+            launcherScroll.post(() -> launcherScroll.scrollTo(0, 0));
+        }
         try {
             wm.addView(launcher, launcherLp);
             launcherAdded = true;
@@ -1516,6 +1590,7 @@ public class LauncherService extends AccessibilityService {
     private void launchApp(final ActivityInfo ai) {
         hideLauncher();
         final String component = ai.packageName + "/" + ai.name;
+        lastComponent = component;
         runRoot("am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
     }
