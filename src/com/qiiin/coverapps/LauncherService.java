@@ -114,6 +114,10 @@ public class LauncherService extends AccessibilityService {
     private boolean dndOn;
     private boolean rotationLocked;
     private boolean homePortrait;
+    private static final long ORIENTATION_SETTLE_MS = 2200L;
+    private static final long ORIENTATION_RETRY_MS = 700L;
+    private static final int ORIENTATION_MAX_RETRIES = 3;
+    private int orientationRetries;
     private int batteryPct = -1;
     private boolean batteryCharging;
     private TextView panelInfo;
@@ -366,19 +370,16 @@ public class LauncherService extends AccessibilityService {
                 if (d == null) return;
                 DisplayMetrics m = coverCtx.getResources().getDisplayMetrics();
                 int rot = d.getRotation();
-                if (rot != lastRotation && appMode) {
-                    boolean newPortrait = rot == android.view.Surface.ROTATION_90
-                            || rot == android.view.Surface.ROTATION_270;
-                    if (newPortrait != homePortrait) {
-                        runRoot("wm fixed-to-user-rotation -d " + displayId
-                                + " enabled; wm user-rotation -d " + displayId
-                                + " lock " + (homePortrait ? "1" : "0"), false);
-                        return;
-                    }
-                }
-                if (launcher != null && (rot != lastRotation
-                        || m.widthPixels != lastDispW || m.heightPixels != lastDispH)) {
-                    lastRotation = rot;
+                boolean rotChanged = rot != lastRotation;
+                boolean sizeChanged = m.widthPixels != lastDispW
+                        || m.heightPixels != lastDispH;
+                // Jangan kunci ke orientasi launcher saat app terbuka. App
+                // boleh minta landscape/portrait sendiri; kalau kunci di sini,
+                // Speedtest (landscape) akan melingkar landscape->portrait.
+                // Orientasi app dikunci nanti di stabilizeAppOrientation(),
+                // setelah app stabil dan teriyakn penuh di layar cover.
+                lastRotation = rot;
+                if (launcher != null && (rotChanged || sizeChanged)) {
                     rebuildForRotation(d);
                     return;
                 }
@@ -2045,13 +2046,67 @@ public class LauncherService extends AccessibilityService {
         final String component = ai.packageName + "/" + ai.name;
         lastComponent = component;
         homePortrait = portrait;
-        // Kunci rotasi dilepas selama app mbukak supaya semua app (termasuk
-        // sing minta portrait/landscape) tampil penuh, ora letterbox cilik.
-        // Nek layar melipir saka orientasi pilihan user, onDisplayChanged
-        // langsung ngunci balik (store state user).
+        // Kunci rotasi dilepas saat app mbukak supaya app bisa pilih orientasi
+        // sendiri (landscape/portrait) tanpa letterbox. Jangan dikunci balik
+        // ke orientasi launcher di onDisplayChanged -- itu yang bikin
+        // Speedtest melingkar. Setelah app stabil & penuh,
+        // stabilizeAppOrientation() kunci ke orientasi app; kalau user kembali
+        // ke launcher, showLauncher() lagi kunci ke homePortrait.
+        orientationRetries = 0;
         runRoot("wm fixed-to-user-rotation -d " + displayId + " disabled; "
                 + "am start --display " + displayId
                 + " --user 0 -n '" + component + "'", true);
+        handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_SETTLE_MS);
+    }
+
+    private void stabilizeAppOrientation(ActivityInfo ai) {
+        if (!appMode || !lastComponent.equals(ai.packageName + "/" + ai.name)) return;
+        Display d = dm.getDisplay(displayId);
+        if (d == null) return;
+
+        String dump = rootOut("dumpsys activity activities");
+        String section = dump;
+        int ds = dump.indexOf("Display #1");
+        if (ds >= 0) {
+            int de = dump.indexOf("\nDisplay #", ds + 1);
+            section = de > ds ? dump.substring(ds, de) : dump.substring(ds);
+        }
+        java.util.regex.Matcher tm = Pattern
+                .compile("topResumedActivity=ActivityRecord\\{[^}]*u0 (\\S+)")
+                .matcher(section);
+        if (!tm.find() || !tm.group(1).equals(lastComponent)) {
+            if (orientationRetries++ < ORIENTATION_MAX_RETRIES) {
+                handler.postDelayed(() -> stabilizeAppOrientation(ai), ORIENTATION_RETRY_MS);
+            } else {
+                Log.d(TAG, "stabilize " + ai.packageName + " top bukan app, biarkan rotation unlocked");
+            }
+            return;
+        }
+
+        int cfgIdx = section.indexOf("CurrentConfiguration=", tm.start());
+        String cfg = cfgIdx >= 0 ? section.substring(cfgIdx) : "";
+        Matcher m = Pattern
+                .compile("mBounds=Rect\\((-?\\d+), (-?\\d+) - (-?\\d+), (-?\\d+)\\)")
+                .matcher(cfg);
+        int dw = d.getWidth(), dh = d.getHeight();
+        boolean fills = false;
+        if (m.find()) {
+            int aw = Integer.parseInt(m.group(3)) - Integer.parseInt(m.group(1));
+            int ah = Integer.parseInt(m.group(4)) - Integer.parseInt(m.group(2));
+            int maxD = Math.max(dw, dh), minD = Math.min(dw, dh);
+            fills = aw >= maxD - 8 && ah >= minD - 8;
+        }
+        if (fills) {
+            int rot = d.getRotation();
+            boolean portrait = rot == android.view.Surface.ROTATION_90
+                    || rot == android.view.Surface.ROTATION_270;
+            runRoot("wm fixed-to-user-rotation -d " + displayId
+                    + " enabled; wm user-rotation -d " + displayId
+                    + " lock " + (portrait ? "1" : "0"), false);
+            Log.d(TAG, "stabilize " + ai.packageName + " rot=" + rot + " fills=true");
+        } else {
+            Log.d(TAG, "stabilize " + ai.packageName + " letterboxed, biarkan rotation unlocked");
+        }
     }
 
     private String rootOut(String cmd) {
