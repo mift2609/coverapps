@@ -34,8 +34,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -182,52 +180,23 @@ public class LauncherService extends AccessibilityService {
     private final Runnable dialogWatcher = new Runnable() {
         @Override
         public void run() {
-            checkPermissionDialog();
-            handler.postDelayed(this, 400);
+            handler.postDelayed(this, 600);
+            if (!appMode) {
+                if (overlaysHiddenForDialog) restoreOverlaysAfterDialog();
+                return;
+            }
+            new Thread(() -> {
+                final boolean showing = rootOut(
+                        "dumpsys activity activities | grep -m1 topResumedActivity")
+                        .contains("permissioncontroller");
+                handler.post(() -> {
+                    if (showing) hideOverlaysForDialog();
+                    else restoreOverlaysAfterDialog();
+                });
+            }).start();
         }
     };
 
-    private String lastWinDump;
-
-    private void checkPermissionDialog() {
-        if (wm == null) return;
-        boolean showing = false;
-        try {
-            List<AccessibilityWindowInfo> wins = getWindows();
-            StringBuilder dump = new StringBuilder();
-            if (wins != null) {
-                for (AccessibilityWindowInfo w : wins) {
-                    if (w == null) continue;
-                    int disp = android.os.Build.VERSION.SDK_INT >= 33
-                            ? w.getDisplayId() : -1;
-                    AccessibilityNodeInfo root = w.getRoot();
-                    String p = root == null ? null
-                            : (root.getPackageName() == null ? null
-                            : root.getPackageName().toString());
-                    dump.append(disp).append(':').append(p == null ? "null" : p)
-                            .append('/').append(w.getTitle()).append(' ');
-                    if (disp != displayId) continue;
-                    if (p != null && p.contains("permissioncontroller")) {
-                        showing = true;
-                    }
-                }
-            }
-            if (!dump.toString().equals(lastWinDump)) {
-                lastWinDump = dump.toString();
-                Log.d(TAG, "wins " + lastWinDump);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "check dialog failed", e);
-        }
-        if (showing) {
-            hideOverlaysForDialog();
-        } else {
-            restoreOverlaysAfterDialog();
-        }
-    }
-
-    // Overlay kita (status bar / nav) bikin dialog izin dianggap "obscured"
-    // lan tombol Izinkan diblokir filterTouchesWhenObscured Android.
     private void hideOverlaysForDialog() {
         if (overlaysHiddenForDialog || wm == null) return;
         overlaysHiddenForDialog = true;
