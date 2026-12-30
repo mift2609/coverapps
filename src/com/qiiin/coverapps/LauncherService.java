@@ -681,13 +681,17 @@ public class LauncherService extends AccessibilityService {
     private void showNavButtons() {
         if (nav == null) return;
         hideNavEdge();
-        if (!navAdded) {
-            try {
-                wm.addView(nav, navLp);
-                navAdded = true;
-            } catch (Exception e) {
-                Log.e(TAG, "add nav failed", e);
-            }
+        // Copot + pasang maneh ben nav mesthi nang nduwur launcher;
+        // yen ora, overlay launcher sing dipasang maneh nutupi nav pill.
+        if (navAdded) {
+            try { wm.removeView(nav); } catch (Exception ignored) { }
+            navAdded = false;
+        }
+        try {
+            wm.addView(nav, navLp);
+            navAdded = true;
+        } catch (Exception e) {
+            Log.e(TAG, "add nav failed", e);
         }
         resetNavTimer();
     }
