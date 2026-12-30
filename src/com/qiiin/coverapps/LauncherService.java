@@ -15,6 +15,8 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.BatteryManager;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -53,7 +55,7 @@ import java.util.regex.Pattern;
 public class LauncherService extends AccessibilityService {
     private static final String TAG = "CoverApps";
     private static final String CHANNEL = "coverapps";
-    private static final int COLS = 4;
+    private static final int COLS = 3;
     private static final int COVER_DISPLAY_ID = 1;
 
     private int displayId = COVER_DISPLAY_ID;
@@ -85,6 +87,11 @@ public class LauncherService extends AccessibilityService {
     private WindowManager.LayoutParams statusLp;
     private boolean statusAdded = false;
     private TextView clockView;
+    private TextView headerClock;
+    private TextView headerDate;
+    private TextView headerBattery;
+    private TextView tvBattery;
+    private boolean torchOn;
     private TextView notifView;
     private TextView tvWifi;
     private TextView tvData;
@@ -111,6 +118,7 @@ public class LauncherService extends AccessibilityService {
     private TextView btnData;
     private TextView btnAir;
     private TextView btnBt;
+    private TextView btnTorch;
     private LinearLayout notifList;
     private int notifCount = 0;
 
@@ -130,6 +138,7 @@ public class LauncherService extends AccessibilityService {
         @Override
         public void run() {
             updateClock();
+            updateBattery();
             Display d = dm == null ? null : dm.getDisplay(displayId);
             if (d != null && d.getState() == Display.STATE_ON) refreshStatus();
             handler.postDelayed(this, 15000);
@@ -386,7 +395,46 @@ public class LauncherService extends AccessibilityService {
 
     private void buildLauncher() {
         launcher = new SwipeFrameLayout(coverCtx);
-        launcher.setBackgroundColor(Color.parseColor("#0D1117"));
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0B1220, 0xFF111827, 0xFF1E1B4B});
+        launcher.setBackground(bg);
+
+        LinearLayout header = new LinearLayout(coverCtx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(14), dp(34), dp(14), dp(4));
+        LinearLayout clockBox = new LinearLayout(coverCtx);
+        clockBox.setOrientation(LinearLayout.VERTICAL);
+        headerClock = new TextView(coverCtx);
+        headerClock.setTextColor(Color.WHITE);
+        headerClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
+        headerClock.setTypeface(Typeface.DEFAULT_BOLD);
+        headerClock.setIncludeFontPadding(false);
+        clockBox.addView(headerClock);
+        headerDate = new TextView(coverCtx);
+        headerDate.setTextColor(0xFF93C5FD);
+        headerDate.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        headerDate.setIncludeFontPadding(false);
+        clockBox.addView(headerDate);
+        header.addView(clockBox, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        headerBattery = new TextView(coverCtx);
+        headerBattery.setTextColor(Color.WHITE);
+        headerBattery.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        headerBattery.setTypeface(Typeface.DEFAULT_BOLD);
+        headerBattery.setGravity(Gravity.CENTER);
+        headerBattery.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(18));
+        pill.setColor(0xFF14532D);
+        headerBattery.setBackground(pill);
+        header.addView(headerBattery);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        hlp.gravity = Gravity.TOP;
+        launcher.addView(header, hlp);
 
         ScrollView sv = new ScrollView(coverCtx);
         sv.setFillViewport(true);
@@ -394,7 +442,7 @@ public class LauncherService extends AccessibilityService {
 
         grid = new LinearLayout(coverCtx);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(4), dp(30), dp(4), dp(8));
+        grid.setPadding(dp(6), dp(104), dp(6), dp(10));
         sv.addView(grid, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -547,7 +595,10 @@ public class LauncherService extends AccessibilityService {
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, text.startsWith("|") ? 13 : 22);
         b.setGravity(Gravity.CENTER);
         b.setIncludeFontPadding(false);
-        b.setBackgroundColor(0x00000000);
+        GradientDrawable nbg = new GradientDrawable();
+        nbg.setCornerRadius(dp(14));
+        nbg.setColor(0x55334155);
+        b.setBackground(nbg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(42));
         lp.setMargins(dp(8), 0, dp(8), 0);
         b.setLayoutParams(lp);
@@ -603,6 +654,9 @@ public class LauncherService extends AccessibilityService {
         spacer2.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
         statusBar.addView(spacer2);
 
+        tvBattery = makeStatusIcon("--%");
+        tvBattery.setTextColor(0xFF4ADE80);
+        statusBar.addView(tvBattery);
         tvWifi = makeStatusIcon("WiFi");
         tvData = makeStatusIcon("Data");
         tvAir = makeStatusIcon("Pswt");
@@ -624,8 +678,29 @@ public class LauncherService extends AccessibilityService {
     }
 
     private void updateClock() {
-        if (clockView == null) return;
-        clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+        Date now = new Date();
+        String hm = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now);
+        if (clockView != null) clockView.setText(hm);
+        if (headerClock != null) headerClock.setText(hm);
+        if (headerDate != null) headerDate.setText(
+                new SimpleDateFormat("EEEE, d MMM", new Locale("id", "ID")).format(now));
+    }
+
+    private void updateBattery() {
+        try {
+            Intent bi = registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bi == null) return;
+            int level = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int status = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+            int pct = scale > 0 ? Math.round(level * 100f / scale) : level;
+            String txt = (charging ? "\u26A1 " : "") + pct + "%";
+            if (headerBattery != null) headerBattery.setText(txt);
+            if (tvBattery != null) tvBattery.setText(txt);
+        } catch (Exception ignored) { }
     }
 
     private void refreshStatus() {
@@ -664,6 +739,7 @@ public class LauncherService extends AccessibilityService {
             styleToggle(btnData, "Data", dataOn);
             styleToggle(btnAir, "Pesawat", airOn);
             styleToggle(btnBt, "Bluetooth", btOn);
+            if (btnTorch != null) styleToggle(btnTorch, "Senter", torchOn);
         }
     }
 
@@ -720,13 +796,15 @@ public class LauncherService extends AccessibilityService {
             refreshStatus();
             loadNotifications();
         });
+        btnTorch = makeToggle("Senter", () -> toggleTorch());
         styleNeutral(btnHotspot);
         styleNeutral(btnRefresh);
+        styleToggle(btnTorch, "Senter", torchOn);
 
         // Grid 2 kolom, tombol gedhe ben gampang dipencet driji.
         LinearLayout content = new LinearLayout(coverCtx);
         content.setOrientation(LinearLayout.VERTICAL);
-        TextView[] toggles = {btnWifi, btnData, btnAir, btnBt, btnHotspot, btnRefresh};
+        TextView[] toggles = {btnWifi, btnData, btnAir, btnBt, btnHotspot, btnTorch, btnRefresh};
         for (int i = 0; i < toggles.length; i += 2) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -734,6 +812,28 @@ public class LauncherService extends AccessibilityService {
             if (i + 1 < toggles.length) row.addView(toggles[i + 1]);
             content.addView(row);
         }
+
+        TextView musicTitle = new TextView(coverCtx);
+        musicTitle.setText("Musik");
+        musicTitle.setTextColor(0xFF94A3B8);
+        musicTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        musicTitle.setPadding(dp(4), dp(8), dp(4), dp(2));
+        content.addView(musicTitle);
+        LinearLayout musicRow = new LinearLayout(coverCtx);
+        musicRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView btnPrev = makeToggle("\u23EE", () -> runRoot("input keyevent 88", false));
+        TextView btnPlay = makeToggle("\u23EF", () -> runRoot("input keyevent 85", false));
+        TextView btnNext = makeToggle("\u23ED", () -> runRoot("input keyevent 87", false));
+        btnPrev.setContentDescription("Musik sadurunge");
+        btnPlay.setContentDescription("Musik play pause");
+        btnNext.setContentDescription("Musik sabanjure");
+        styleNeutral(btnPrev);
+        styleNeutral(btnPlay);
+        styleNeutral(btnNext);
+        musicRow.addView(btnPrev);
+        musicRow.addView(btnPlay);
+        musicRow.addView(btnNext);
+        content.addView(musicRow);
 
         TextView notifTitle = new TextView(coverCtx);
         notifTitle.setText("Notifikasi");
@@ -813,6 +913,34 @@ public class LauncherService extends AccessibilityService {
         }
         runRoot(cmd, false);
         handler.postDelayed(this::refreshStatus, 1200);
+    }
+
+    private void toggleTorch() {
+        try {
+            android.hardware.camera2.CameraManager cm =
+                    (android.hardware.camera2.CameraManager)
+                            getSystemService(Context.CAMERA_SERVICE);
+            String id = null;
+            for (String cid : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(cid).get(
+                        android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = cm.getCameraCharacteristics(cid).get(
+                        android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(flash)
+                        && facing != null && facing == android.hardware.camera2
+                                .CameraCharacteristics.LENS_FACING_BACK) {
+                    id = cid;
+                    break;
+                }
+            }
+            if (id == null && cm.getCameraIdList().length > 0) id = cm.getCameraIdList()[0];
+            torchOn = !torchOn;
+            cm.setTorchMode(id, torchOn);
+            Log.d(TAG, "torch=" + torchOn);
+        } catch (Exception e) {
+            Log.e(TAG, "torch failed", e);
+        }
+        handler.postDelayed(this::refreshStatus, 600);
     }
 
     private void showPanel() {
@@ -1281,7 +1409,7 @@ public class LauncherService extends AccessibilityService {
         refreshApps();
         grid.removeAllViews();
         int count = entries.size();
-        int iconSize = dp(52);
+        int iconSize = dp(64);
         for (int i = 0; i < count; i += COLS) {
             LinearLayout row = new LinearLayout(coverCtx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1292,9 +1420,16 @@ public class LauncherService extends AccessibilityService {
                     LinearLayout item = new LinearLayout(coverCtx);
                     item.setOrientation(LinearLayout.VERTICAL);
                     item.setGravity(Gravity.CENTER_HORIZONTAL);
-                    item.setPadding(dp(2), dp(3), dp(2), dp(3));
+                    item.setPadding(dp(4), dp(10), dp(4), dp(10));
+                    item.setMinimumHeight(dp(104));
+                    GradientDrawable card = new GradientDrawable();
+                    card.setCornerRadius(dp(16));
+                    card.setColor(0x2E1E293B);
+                    card.setStroke(dp(1), 0x33475569);
+                    item.setBackground(card);
                     LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
                             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    itemLp.setMargins(dp(4), dp(4), dp(4), dp(4));
                     item.setLayoutParams(itemLp);
 
                     ImageView iv = new ImageView(coverCtx);
@@ -1305,11 +1440,11 @@ public class LauncherService extends AccessibilityService {
                     TextView tv = new TextView(coverCtx);
                     tv.setText(e.label);
                     tv.setTextColor(Color.parseColor("#E6EDF3"));
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                     tv.setGravity(Gravity.CENTER);
                     tv.setSingleLine(true);
                     tv.setEllipsize(TextUtils.TruncateAt.END);
-                    tv.setMaxWidth(dp(116));
+                    tv.setMaxWidth(dp(150));
                     tv.setPadding(0, dp(2), 0, 0);
 
                     item.addView(iv);
